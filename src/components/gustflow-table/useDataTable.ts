@@ -648,10 +648,30 @@ export function useDataTable(
       if (bucket) bucket.push(row);
       else map.set(key, [row]);
     }
+    // A column that declares its options has declared their order with them,
+    // and that order is the meaning: priority runs High, Med, Low, and a week
+    // runs Overdue, This week, Next week. Sorting those names alphabetically
+    // produced "High, Low, Med" and read as nonsense — the values are a
+    // sequence, not a vocabulary.
+    //
+    // Anything not in the list keeps the old behaviour and sorts after what
+    // is, so an unexpected value shows up rather than disappearing into the
+    // middle of a run it does not belong to.
+    const declared = columns.find((c) => c.key === groupBy)?.options;
+    const rank = (value: string) =>
+      declared?.findIndex((o) => o.value === value || o.label === value) ?? -1;
+
     return Array.from(map.entries())
       .map(([value, rows]) => ({ value, rows }))
-      .sort((a, b) => GROUP_COLLATOR.compare(a.value, b.value));
-  }, [processedData, groupBy]);
+      .sort((a, b) => {
+        const ra = rank(a.value);
+        const rb = rank(b.value);
+        if (ra !== -1 && rb !== -1) return ra - rb;
+        if (ra !== -1) return -1;
+        if (rb !== -1) return 1;
+        return GROUP_COLLATOR.compare(a.value, b.value);
+      });
+  }, [processedData, groupBy, columns]);
 
   function currentViewConfig(): Record<string, unknown> {
     return {

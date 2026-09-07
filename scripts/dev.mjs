@@ -41,9 +41,21 @@ import { spawn, execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const HEAP_MB = Number(process.env.DEV_HEAP_MB ?? 1536);
-/** Above the ~2.4GB plateau, so this fires on growth rather than normal use. */
-const LIMIT_MB = Number(process.env.DEV_MEM_LIMIT_MB ?? 2800);
+/**
+ * Above the plateau, with room over it.
+ *
+ * The first go at this sat at 2800MB, which turned out to be inside normal
+ * range rather than above it: compiling the gallery while requests are in
+ * flight passes 3GB, so the watchdog fired, killed the request that caused it,
+ * and fired again on the next one. A guard that trips during ordinary use is
+ * worse than no guard, because it takes working requests down with it.
+ */
+const LIMIT_MB = Number(process.env.DEV_MEM_LIMIT_MB ?? 3800);
 const CHECK_EVERY_MS = 30_000;
+/** One reading over the line is a compile; two in a row is a trend. */
+const STRIKES_BEFORE_RESTART = 2;
+/** Long enough that a restart cannot become a loop. */
+const COOLDOWN_MS = 180_000;
 const PORT = "3333";
 
 if (!Number.isFinite(HEAP_MB) || HEAP_MB < 512) {
@@ -65,6 +77,8 @@ let child = null;
 let watchdog = null;
 let stopping = false;
 let restarts = 0;
+let strikes = 0;
+let lastRestart = 0;
 
 /**
  * Every node process below `rootPid`, summed.
@@ -159,8 +173,25 @@ function start() {
 async function check() {
   if (!child?.pid || stopping) return;
   const mb = await treeMemoryMB(child.pid);
-  if (mb <= LIMIT_MB) return;
 
+  if (mb <= LIMIT_MB) {
+    strikes = 0;
+    return;
+  }
+
+  // A compile can spike well past the line and come back on its own, so one
+  // reading is not enough to justify killing whatever is in flight.
+  strikes += 1;
+  if (strikes < STRIKES_BEFORE_RESTART) {
+    console.log(`[dev] ${mb}MB, over the ${LIMIT_MB}MB budget — watching.`);
+    return;
+  }
+
+  // And a restart that immediately re-triggers is a loop, not a fix.
+  if (Date.now() - lastRestart < COOLDOWN_MS) return;
+
+  strikes = 0;
+  lastRestart = Date.now();
   restarts += 1;
   console.log(
     `\n[dev] ${mb}MB, over the ${LIMIT_MB}MB budget — restarting (${restarts}). ` +
@@ -196,7 +227,7 @@ async function reportNeighbours() {
 
 console.log(
   LIMIT_MB > 0
-    ? `dev server: ${HEAP_MB}MB heap, restarts past ${LIMIT_MB}MB (DEV_HEAP_MB / DEV_MEM_LIMIT_MB to change)`
+    ? `dev server: ${HEAP_MB}MB heap, restarts past ${LIMIT_MB}MB sustained (DEV_HEAP_MB / DEV_MEM_LIMIT_MB to change)`
     : `dev server: ${HEAP_MB}MB heap, memory watchdog off`,
 );
 

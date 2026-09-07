@@ -1,20 +1,33 @@
 import { notFound } from "next/navigation";
 import { ReducedMotionScope } from "@/components/gallery/reduced-motion-scope";
 import { loadComponent } from "@/lib/load-component";
-import { getEntry } from "@/lib/registry";
+import { getAllEntries, getEntry } from "@/lib/registry";
 
-export const dynamic = "force-dynamic";
+/**
+ * Built once, at build time, rather than on every request.
+ *
+ * This used to be `force-dynamic` so a component dropped into src/registry
+ * appeared without restarting — which is an authoring need. Deployed, the set
+ * of components is fixed the moment the site is built, so re-reading the
+ * folder per request bought nothing and cost a server round trip on every
+ * hover in the gallery. `npm run dev` renders on every request regardless, so
+ * dropping a file in still works there.
+ *
+ * `dynamicParams` stays on its default, so a slug that was not in the build —
+ * a component that is git-ignored locally — still renders on demand.
+ */
+export async function generateStaticParams() {
+  const entries = await getAllEntries();
+  return entries.map((e) => ({ category: e.category, slug: e.slug }));
+}
 
 /** Bare render of a single registry component — this is what the iframe loads. */
 export default async function PreviewPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ category: string; slug: string }>;
-  searchParams: Promise<{ reduce?: string }>;
 }) {
   const { category, slug } = await params;
-  const { reduce } = await searchParams;
   const entry = await getEntry(category, slug);
   if (!entry) notFound();
 
@@ -35,7 +48,7 @@ export default async function PreviewPage({
   }
 
   return (
-    <ReducedMotionScope active={reduce === "1"}>
+    <ReducedMotionScope>
       <Component />
     </ReducedMotionScope>
   );

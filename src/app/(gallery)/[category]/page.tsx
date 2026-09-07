@@ -2,7 +2,15 @@ import { notFound } from "next/navigation";
 import { getCategories } from "@/lib/registry";
 import { EntryBrowser } from "@/components/gallery/entry-browser";
 
-export const dynamic = "force-dynamic";
+/**
+ * Prerendered at build. `force-dynamic` here was for authoring — it re-read
+ * src/registry per request so a new file appeared without a restart — and
+ * deployed it only meant no page was ever cached. Dev renders per request
+ * anyway, so the authoring behaviour is unchanged.
+ */
+export async function generateStaticParams() {
+  return (await getCategories()).map((c) => ({ category: c.slug }));
+}
 
 export default async function CategoryPage({
   params,

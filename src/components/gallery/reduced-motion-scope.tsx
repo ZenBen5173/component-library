@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MotionConfig as MotionConfigFramer } from "framer-motion";
 import { MotionConfig } from "motion/react";
 
@@ -13,12 +13,33 @@ import { MotionConfig } from "motion/react";
  * setting enabled would see.
  */
 export function ReducedMotionScope({
-  active,
+  active: forced,
   children,
 }: {
-  active: boolean;
+  /** Forced on by a caller. Left off, the `?reduce=1` in the URL decides. */
+  active?: boolean;
   children: ReactNode;
 }) {
+  /**
+   * The flag is read here rather than handed down from the server.
+   *
+   * Reading `searchParams` in the page made the whole preview route render on
+   * the server for every request — no prerendering, no caching, and on a
+   * deployed site a round trip per hover. Nothing else on the page varies by
+   * request, so moving this one flag to the browser lets the route be built
+   * once.
+   *
+   * It starts false and is set after mount, never during render: the server
+   * has no URL to read, and deciding during render would make the two
+   * disagree and cost the page its markup.
+   */
+  const [fromUrl, setFromUrl] = useState(false);
+
+  useEffect(() => {
+    setFromUrl(new URLSearchParams(window.location.search).get("reduce") === "1");
+  }, []);
+
+  const active = forced ?? fromUrl;
   // Component-level guards read this flag, so the toggle exercises the same
   // code path a real OS preference would.
   useEffect(() => {

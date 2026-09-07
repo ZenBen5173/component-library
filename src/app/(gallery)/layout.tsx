@@ -2,9 +2,6 @@ import { Sidebar } from "@/components/gallery/sidebar";
 import { TopBar } from "@/components/gallery/top-bar";
 import { getCategories } from "@/lib/registry";
 
-// Always re-scan src/registry so newly added files appear immediately.
-export const dynamic = "force-dynamic";
-
 export default async function GalleryLayout({
   children,
 }: {

@@ -477,3 +477,27 @@
   width: 0;
   height: 0;
 }
+
+/* Walks the bright segment of a MathCurveLoader around its curve. Every path
+   is normalised to pathLength 1, so one offset works for a cardioid and a
+   twelve-turn butterfly alike. */
+@keyframes curve-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* The curve shows itself whole instead of being drawn. A loader still has to
+   say "something is here", so it stays visible rather than hiding.
+
+   Both selectors, because the gallery's Reduced motion toggle sets the data
+   attribute rather than the OS preference — without it the toggle would only
+   shorten the animation to a hair and leave the dash frozen mid-curve, which
+   tests nothing and looks broken. */
+@media (prefers-reduced-motion: reduce) {
+  [role="status"] path { animation: none !important; stroke-dasharray: none !important; }
+}
+
+[data-reduce-motion="1"] [role="status"] path {
+  animation: none !important;
+  stroke-dasharray: none !important;
+}

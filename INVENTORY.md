@@ -1,6 +1,6 @@
 # Component Inventory
 
-**77 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**78 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
 ## controls (10)
 
@@ -61,7 +61,7 @@
 | [Spacing, Radii & Shadows](src/registry/design/spacing-radii-shadows.tsx) | The scales components should pull from, so values stop being invented per component. | spacing, radius, shadow, tokens, design-system |
 | [Typography](src/registry/design/typography.tsx) | Type scale, weights and line heights — plus the case for replacing system-ui with a real typeface. | typography, fonts, scale, design-system |
 
-## App UI (21)
+## App UI (22)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
@@ -79,6 +79,7 @@
 | [Kanban Board](src/registry/app/kanban.tsx) | Drag-and-drop board — cards move between columns with pointer and keyboard, backed by dnd-kit. | kanban, board, drag-drop, dnd-kit, app |
 | [Living Charts](src/registry/app/living-charts.tsx) | Fixed figures that never sit still — a light travelling the line, a drifting gradient under it, bars caught by a sweeping shimmer, and a ring with a rotating sheen. | chart, data, analytics, dashboard, animated, hover, must-have, app |
 | [Logo Generator](src/registry/app/logo-generator.tsx) | Generative brand marks laid out from geometric tiles — pick a style and a palette, press once for a new mark, then download it as SVG or PNG. | logo, brand, generative, svg, geometry, icon, app |
+| [Math Curve Loaders](src/registry/app/math-curve-loaders.tsx) | Loading spinners that trace mathematical curves — rose, Lissajous, hypotrochoid, cardioid, Cassini, epitrochoid, butterfly and spiral, each plotted from its own equation. | loading, loader, spinner, svg, math, animated, app, must-have |
 | [OTP Input](src/registry/app/otp-input.tsx) | Six-digit code entry — digits animate in as you type, paste fills every box, backspace walks back. | otp, input, auth, verification, form, app |
 | [Pagination](src/registry/app/pagination.tsx) | Page numbers with a highlight that slides between them on a spring — the same shared-layout trick as the tabs. | pagination, navigation, sliding-indicator, app |
 | [Resizable Panels](src/registry/app/resizable-panels.tsx) | Drag-to-resize split panes, nested and persistable — the shell for editors, inspectors and previews. | resizable, split-pane, layout, editor, app |

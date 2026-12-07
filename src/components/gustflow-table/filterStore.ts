@@ -5,7 +5,7 @@
  * subscribed in the browser: the server has no storage, and reading it while rendering would
  * draw something different from the server's HTML.
  */
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { FilterConjunction, FilterRule } from "./types";
 
 export type FilterState = { rules: FilterRule[]; conjunction: FilterConjunction };
@@ -53,17 +53,24 @@ export const setFilters = (id: string, state: FilterState) => write(storeFor(id)
 
 export function useFilters(id: string | undefined, defaults: FilterRule[] = NONE) {
   const store = useMemo(() => storeFor(id), [id]);
-  const saved = useSyncExternalStore(
-    (f) => {
+  // Made once per store: a new function each render would make React unsubscribe and subscribe again.
+  const subscribe = useMemo(
+    () => (f: () => void) => {
       store.subs.add(f);
       // React checks the snapshot again right after subscribing, so a saved filter shows on the next frame.
       load(store);
-      return () => store.subs.delete(f);
+      return () => {
+        store.subs.delete(f);
+      };
     },
-    () => store.state,
-    () => null,
+    [store],
   );
-  const rules = saved ? saved.rules : defaults;
+  const saved = useSyncExternalStore(subscribe, () => store.state, () => null);
+  // Callers often pass a new array each render; keep the old one while it says the same thing,
+  // so the filtered rows are not worked out again on every render.
+  const stable = useRef(defaults);
+  if (stable.current !== defaults && JSON.stringify(stable.current) !== JSON.stringify(defaults)) stable.current = defaults;
+  const rules = saved ? saved.rules : stable.current;
   const conjunction = saved ? saved.conjunction : "and";
   return {
     rules,

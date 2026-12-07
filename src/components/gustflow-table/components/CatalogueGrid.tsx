@@ -222,8 +222,22 @@ function Card({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere] transition-colors duration-200 group-hover/card:text-foreground">
-            {title || <span className="text-muted-foreground">Untitled</span>}
+          <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+            {onOpen ? (
+              // A real button, so the card can be opened from the keyboard too.
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpen(row);
+                }}
+                className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {title || "Untitled"}
+              </button>
+            ) : (
+              title || <span className="text-muted-foreground">Untitled</span>
+            )}
           </h3>
           {def.subtitle ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{def.subtitle(row)}</p> : null}
         </div>

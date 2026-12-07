@@ -116,7 +116,7 @@ const Divider = () => <div className="my-1 h-px bg-[var(--border)]" />;
 export interface PropertyMenuProps {
   column: ColumnDef;
   sort: Array<{ key: string; dir: SortDir }>;
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
   /** Adds a rule for this column to the filter bar and opens it. */
   onFilterColumn: (key: string) => void;
   isWrapped: boolean;
@@ -212,10 +212,9 @@ export function PropertyMenu({
   }
 
   function sortDesc() {
-    if (!entry) {
-      toggleSort(column.key);
-      toggleSort(column.key, { shiftKey: true });
-    } else if (entry.dir === "asc") {
+    // Two toggles in a row would both read the old sort and land on A → Z.
+    if (!entry) toggleSort(column.key, { dir: "desc" });
+    else if (entry.dir === "asc") {
       toggleSort(column.key, { shiftKey: true });
     }
     onClose();

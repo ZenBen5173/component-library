@@ -72,7 +72,7 @@ function PaginationControls({
   return (
     <div className="flex items-center justify-between px-1 py-3 text-sm">
       <span className="text-xs text-[var(--muted-foreground)]">
-        Showing {start}–{end} of {Math.max(totalRows, knownTotal ?? 0).toLocaleString()} rows
+        Showing {start}–{end} of {Math.max(totalRows, knownTotal ?? 0).toLocaleString("en")} rows
       </span>
       <div className={cn("flex items-center gap-1", totalPages < 2 && "hidden")}>
         <button
@@ -173,8 +173,13 @@ export function DataTable({
    * and name the panel, which then opens as it appears.
    */
   const [openPanel, setOpenPanel] = useState<{ panel: "sort" | "filter"; n: number } | null>(null);
-  const askFor = (panel: "sort" | "filter") =>
-    setOpenPanel((prev) => ({ panel, n: (prev?.n ?? 0) + 1 }));
+  const askSeq = useRef(0);
+  const askFor = (panel: "sort" | "filter") => setOpenPanel({ panel, n: (askSeq.current += 1) });
+  // A request is used once. Left standing, it reopened that panel whenever its
+  // chip next appeared — say a sort added later from a column's menu.
+  useEffect(() => {
+    if (openPanel) setOpenPanel(null);
+  }, [openPanel]);
 
   /** Start a filter on one column, from wherever the request came from. */
   const filterColumn = (key: string) => {
@@ -206,15 +211,17 @@ export function DataTable({
   // the first browser render agree; a remembered choice is applied after mount.
   const [view, setViewRaw] = useState<CatalogueView>(catalogue?.defaultView ?? "catalogue");
   const viewKey = viewId ? `fn-table-${viewId}-view` : null;
+  const hasCatalogue = !!catalogue;
   useEffect(() => {
-    if (!catalogue || !viewKey) return;
+    if (!hasCatalogue || !viewKey) return;
     try {
       const saved = sessionStorage.getItem(viewKey);
       if (saved === "catalogue" || saved === "table") setViewRaw(saved);
     } catch {
       /* unreadable: keep the default */
     }
-  }, [catalogue, viewKey]);
+    // A boolean, not the object: callers usually pass a fresh object each render.
+  }, [hasCatalogue, viewKey]);
   const setView = (v: CatalogueView) => {
     setViewRaw(v);
     if (viewKey) {
@@ -286,7 +293,7 @@ export function DataTable({
 
   const fixedWidth = state.orderedColumns.reduce((sum, col) => {
     return sum + getColWidth(col, state.columnWidths);
-  }, 40 + (showSelectionCol ? SELECTION_COL_WIDTH : 0)); // 40px for the ··· column
+  }, showSelectionCol ? SELECTION_COL_WIDTH : 0);
 
   // On a wide screen the room left over goes to the columns that grow, so their text is not cut
   const [boxWidth, setBoxWidth] = useState(0);
@@ -327,7 +334,9 @@ export function DataTable({
 
   // Tri-state: a dash when only some of the rows are ticked, which a plain
   // boolean cannot say — it would read as "none selected".
-  const selectedInView = state.processedData.filter((r) => state.selectedIds.has(rowId(r))).length;
+  // Only ticks on rows the person can still see count: a tick hidden by a later search must not be deleted unseen.
+  const tickedInView = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
+  const selectedInView = tickedInView.length;
   const viewSelection: boolean | "indeterminate" =
     selectedInView === 0 ? false : selectedInView === state.processedData.length ? true : "indeterminate";
 
@@ -447,19 +456,18 @@ export function DataTable({
               ? () => {
                   const visibleCols = state.orderedColumns.filter((c) => c.type !== "actions");
                   const filename = typeof exportable === "string" ? exportable : "export";
-                  const ticked = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
-                  downloadCsv(ticked.length ? ticked : state.processedData, visibleCols, filename);
+                  downloadCsv(tickedInView.length ? tickedInView : state.processedData, visibleCols, filename);
                 }
               : undefined
           }
           pageSize={rowsPerPage}
           onPageSizeChange={paginated ? setRowsPerPage : undefined}
-          selectedCount={bulkActions ? state.selectedIds.size : 0}
+          selectedCount={bulkActions ? selectedInView : 0}
           onClearSelection={bulkActions ? () => state.clearSelection() : undefined}
           onBulkDelete={
             bulkActions?.onDelete
               ? async () => {
-                  const ids = Array.from(state.selectedIds);
+                  const ids = tickedInView.map(rowId);
                   if (ids.length === 0) return;
                   // window.confirm blocks the tab and looks like nothing else
                   // in the app; it is only the fallback.
@@ -495,6 +503,7 @@ export function DataTable({
           }
           clearGroupBy={() => state.setGroupBy(null)}
           openPanel={openPanel}
+          onAskFilter={() => askFor("filter")}
         />
       )}
 
@@ -528,7 +537,8 @@ export function DataTable({
               // A new page or filter replays the entrance rather than leaving old cards in place.
               key={`${state.page}-${state.processedData.length}`}
               rows={state.paginatedData}
-              columns={state.orderedColumns}
+              // All columns, not just the shown ones: hiding a column in the table must not blank the cards.
+              columns={columns}
               def={catalogue!}
               titleKey={titleKey}
               rowId={rowId}

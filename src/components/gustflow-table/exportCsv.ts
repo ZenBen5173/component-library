@@ -32,7 +32,8 @@ function csvCell(value: unknown): string {
 function escapeCsv(s: string): string {
   if (s == null) return "";
   // a text starting like a formula would run when the file is opened in Excel: a leading quote keeps it text
-  if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s))) s = "'" + s;
+  // Phone numbers (+44 20 …) start with "+" too, but cannot run, so they are left alone.
+  if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s)) && !/^\+[\d\s()-]+$/.test(s)) s = "'" + s;
   if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
@@ -43,8 +44,24 @@ function escapeCsv(s: string): string {
  */
 export function buildCsv(rows: Record<string, unknown>[], columns: ColumnDef[]): string {
   const header = columns.map((c) => escapeCsv(c.label)).join(",");
+  // What the cell shows, not what it stores: a select's label rather than its
+  // value, and an ID with its prefix — the stored "0042" is "DEP-0042" on screen.
+  const shown = columns.map((c) => {
+    const labels = new Map((c.options ?? []).map((o) => [o.value, o.label]));
+    return (value: unknown): string => {
+      if (c.type === "id" && c.idPrefix && value != null && value !== "") return `${c.idPrefix}${value}`;
+      if (!labels.size) return csvCell(value);
+      const parts = Array.isArray(value)
+        ? value.map(String)
+        : typeof value === "string" && value.includes(",")
+          ? value.split(",").map((p) => p.trim())
+          : null;
+      if (parts) return parts.map((p) => labels.get(p) ?? p).join("; ");
+      return labels.get(String(value ?? "")) ?? csvCell(value);
+    };
+  });
   const body = rows
-    .map((row) => columns.map((c) => escapeCsv(csvCell(row[c.key]))).join(","))
+    .map((row) => columns.map((c, i) => escapeCsv(shown[i]!(row[c.key]))).join(","))
     .join("\r\n");
   return `${header}\r\n${body}`;
 }
@@ -59,7 +76,8 @@ export function downloadCsv(
   tableName: string = "export"
 ): void {
   const csv = buildCsv(rows, columns);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  // The byte-order mark is how Excel knows the file is UTF-8; without it "£" and "×" arrive garbled.
+  const blob = new Blob(["﻿", csv],{ type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   const date = new Date().toISOString().slice(0, 10);

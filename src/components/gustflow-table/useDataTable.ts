@@ -49,7 +49,7 @@ export interface UseDataTableState {
    *   - shift-click on SORTED header: flip dir
    *   - shift-click on UNSORTED header: append ASC (same as click)
    */
-  toggleSort: (key: string, opts?: { shiftKey?: boolean }) => void;
+  toggleSort: (key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) => void;
 
   clearAllFilters: () => void;
   hasActiveFilters: boolean;
@@ -211,11 +211,11 @@ export function useDataTable(
     if (viewId) saveSession(viewId, "sort", s);
   }
 
-  function toggleSort(key: string, opts?: { shiftKey?: boolean }) {
+  function toggleSort(key: string, opts?: { shiftKey?: boolean; dir?: "asc" | "desc" }) {
     const idx = sort.findIndex((s) => s.key === key);
     if (idx === -1) {
-      // Not in chain — append ASC.
-      setSort([...sort, { key, dir: "asc" }]);
+      // Not in chain — append, ascending unless asked otherwise.
+      setSort([...sort, { key, dir: opts?.dir ?? "asc" }]);
     } else if (opts?.shiftKey) {
       // Shift-click on sorted: flip dir in place.
       const next = [...sort];
@@ -417,8 +417,10 @@ export function useDataTable(
     if (hydratedRef.current || !viewId) return;
     hydratedRef.current = true;
 
-    const savedHidden = loadSession<string[]>(viewId, "hidden", []);
-    if (savedHidden.length > 0) setHiddenColumns(new Set(savedHidden));
+    // null means never saved; an empty list means "show them all", which must
+    // still beat a column's own hidden default.
+    const savedHidden = loadSession<string[] | null>(viewId, "hidden", null);
+    if (savedHidden) setHiddenColumns(new Set(savedHidden));
 
     const savedOrder = loadSession<string[]>(viewId, "order", []);
     if (savedOrder.length > 0) setColumnOrderRaw(savedOrder);

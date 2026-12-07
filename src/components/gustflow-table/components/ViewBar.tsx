@@ -590,6 +590,7 @@ export function ViewBar({
   clearGroupBy,
   /** Bumped by the toolbar icons to open a panel that has just appeared. */
   openPanel,
+  onAskFilter,
 }: {
   columns: ColumnDef[];
   sort: { key: string; dir: SortDir }[];
@@ -601,6 +602,8 @@ export function ViewBar({
   groupByColumn?: ColumnDef | null;
   clearGroupBy?: () => void;
   openPanel?: { panel: "sort" | "filter"; n: number } | null;
+  /** Called by "+ Filter", so the new rule's pane opens with it. */
+  onAskFilter?: () => void;
 }) {
   const filterable = columns.filter((c) => c.filterable !== false && c.type !== "actions");
   const showBar = sort.length > 0 || rules.length > 0 || !!groupByColumn;
@@ -653,6 +656,7 @@ export function ViewBar({
                 value: "",
               },
             ]);
+            onAskFilter?.();
           }}
           className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-[var(--muted-foreground)] transition-colors hover:bg-[var(--card)] hover:text-[var(--foreground)]"
         >

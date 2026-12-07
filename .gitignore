@@ -2,6 +2,8 @@ node_modules
 .next
 out
 next-env.d.ts
+# Made by scripts/preview-routes.mjs on every `npm run dev`.
+src/app/preview/(dev)/
 *.tsbuildinfo
 .DS_Store
 .env*.local

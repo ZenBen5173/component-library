@@ -26,7 +26,11 @@
  *
  * Webpack rather than Turbopack was worse: 3373MB for the same one preview.
  *
- * So the ceiling is the ceiling, and what is left is not paying it twice. The
+ * What did move it: not using that route in dev at all. preview-routes.mjs
+ * writes one tiny static route per entry, which wins over the dynamic one, so
+ * opening a preview compiles that entry and nothing else.
+ *
+ * What is left is not paying it twice. The
  * real cost on a 16GB laptop was never one server — it was three, because
  * Ctrl+C kills this wrapper and leaves the server it forked holding the port.
  * The signal forwarding at the bottom is the fix that matters. The watchdog
@@ -39,6 +43,7 @@
  */
 import { spawn, execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { syncPreviewRoutes, watchPreviewRoutes } from "./preview-routes.mjs";
 
 const HEAP_MB = Number(process.env.DEV_HEAP_MB ?? 1536);
 /**
@@ -232,6 +237,9 @@ console.log(
 );
 
 void reportNeighbours();
+const routes = syncPreviewRoutes();
+console.log(`[dev] ${routes.entries} preview routes ready — each compiles only when opened`);
+const stopWatching = watchPreviewRoutes();
 start();
 
 if (LIMIT_MB > 0) {
@@ -246,6 +254,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     stopping = true;
     clearInterval(watchdog);
+    stopWatching();
     child?.kill(signal);
     setTimeout(() => process.exit(0), 3000).unref();
   });

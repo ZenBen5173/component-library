@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
 export type ToolbarViewType = "table" | "kanban" | "calendar";
 
 interface ToolbarProps {
-  resultCount: number;
+  hideSearch?: boolean;
+  /** Anything drawn at the left of the toolbar row, e.g. view tabs. */
+  leading?: React.ReactNode;
   search: string;
   setSearch: (s: string) => void;
   searchOpen: boolean;
@@ -42,13 +44,11 @@ interface ToolbarProps {
   selectedCount?: number;
   onClearSelection?: () => void;
   onBulkDelete?: () => void;
-  /** Section J7 — "Select all in filtered view" button. v1 ships
-   *  toolbar-level selection (per-row checkboxes are a follow-up polish). */
-  onSelectAll?: () => void;
 }
 
 export function Toolbar({
-  resultCount,
+  leading,
+  hideSearch,
   search,
   setSearch,
   searchOpen,
@@ -68,7 +68,6 @@ export function Toolbar({
   selectedCount = 0,
   onClearSelection,
   onBulkDelete,
-  onSelectAll,
 }: ToolbarProps) {
   const colMenuBtnRef = useRef<HTMLButtonElement>(null);
   const [colMenuOpen, setColMenuOpen] = useState(false);
@@ -81,22 +80,8 @@ export function Toolbar({
   }, [searchOpen]);
 
   return (
-    <div className="flex items-center gap-3 mb-3">
-      <span className="text-xs text-[var(--muted-foreground)]">
-        {resultCount} result{resultCount !== 1 ? "s" : ""}
-      </span>
-
-      {/* Section J7 — "Select all in filtered view" trigger when nothing selected. */}
-      {onSelectAll && selectedCount === 0 && (
-        <button
-          type="button"
-          onClick={onSelectAll}
-          className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline-offset-4 hover:underline"
-        >
-          Select all
-        </button>
-      )}
-
+    <div className={cn("flex items-center gap-3 mb-3", leading && "flex-wrap gap-y-1 border-b border-[var(--border)]")}>
+      {leading}
       {/* Section J7 — bulk action bar (replaces filter/group/search controls when active). */}
       {selectedCount > 0 && (
         <div className="flex items-center gap-2 px-3 py-1 rounded-md bg-primary/10 border border-primary">
@@ -111,6 +96,15 @@ export function Toolbar({
             >
               <Trash2 className="h-3 w-3" />
               Delete
+            </button>
+          )}
+          {onExportCsv && (
+            <button
+              type="button"
+              onClick={onExportCsv}
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full text-primary hover:underline"
+            >
+              Export CSV
             </button>
           )}
           {onClearSelection && (
@@ -128,7 +122,7 @@ export function Toolbar({
 
       <div className="ml-auto flex items-center gap-1.5">
         {/* Search */}
-        <div className="flex items-center">
+        <div className={cn("flex items-center", hideSearch && "hidden")}>
           {searchOpen && (
             <input
               ref={searchInputRef}

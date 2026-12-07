@@ -129,7 +129,7 @@ export function EmptyState({
 }
 
 /** Domain vocabularies the original imported from config; kept generic here. */
-export const TASK_STATUSES = ["todo", "in_progress", "blocked", "done"] as const;
+export const TASK_STATUSES = ["todo", "in_progress", "waiting", "blocked", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const PRIORITIES = ["low", "medium", "high"] as const;
 export type Priority = (typeof PRIORITIES)[number];

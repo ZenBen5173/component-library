@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowDownUp,
   ChevronDown,
   Filter as FilterIcon,
   GripVertical,
+  CopyPlus,
   Plus,
   Trash2,
   X,
@@ -22,6 +24,7 @@ import {
 } from "../types";
 import { columnIconName } from "./PropertyMenu";
 import { AnimatedLucide } from "@/components/ui/animated-lucide";
+import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,7 +48,10 @@ function Popover({
   width = 420,
   openOnMount,
   openSignal,
+  inline = false,
 }: {
+  /** Drawn in the page on its own line under the chips, so the table moves down instead of being covered. */
+  inline?: boolean;
   chip: React.ReactNode;
   chipActive?: boolean;
   children: (close: () => void) => React.ReactNode;
@@ -81,6 +87,8 @@ function Popover({
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
+      // an inline pane stays open: closing it on a click would move the table under the pointer
+      if (inline) return;
       const t = e.target as Node;
       // Anything portalled (a select's own popup) counts as inside.
       if (panelRef.current?.contains(t) || buttonRef.current?.contains(t)) return;
@@ -95,7 +103,7 @@ function Popover({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, inline]);
 
   return (
     <>
@@ -112,7 +120,29 @@ function Popover({
       >
         {chip}
       </button>
+      {inline && (
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={tween("base")}
+              className="order-last w-full basis-full overflow-hidden"
+            >
+              <div
+                ref={panelRef}
+                style={{ maxWidth: width }}
+                className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-1.5"
+              >
+                {children(() => setOpen(false))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
       {open &&
+        !inline &&
         createPortal(
           <div
             ref={panelRef}
@@ -292,7 +322,7 @@ export function SortBar({
 
 let ruleSeq = 0;
 /** Ids only need to be unique within one table, and never leave the browser. */
-const nextRuleId = () => `r${(ruleSeq += 1)}`;
+const nextRuleId = () => `r${Date.now().toString(36)}${(ruleSeq += 1)}`; // saved with the view, so unique across reloads
 
 export function FilterBar({
   columns,
@@ -314,21 +344,101 @@ export function FilterBar({
   const filterable = columns.filter((c) => c.filterable !== false && c.type !== "actions");
   if (filterable.length === 0 || rules.length === 0) return null;
 
-  function ruleFor(column: ColumnDef): FilterRule {
-    return {
-      id: nextRuleId(),
-      key: column.key,
-      op: operatorsFor(column.type)[0]!.value,
-      value: "",
-    };
-  }
+  const newRule = (group?: FilterRule["group"]): FilterRule => {
+    const column = filterable[0]!;
+    return { id: nextRuleId(), key: column.key, op: operatorsFor(column.type)[0]!.value, value: "", group };
+  };
 
   function update(id: string, patch: Partial<FilterRule>) {
     setRules(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
+  // what the top level joins: single rules, and groups where their first rule stands
+  type Unit = { rule: FilterRule } | { group: NonNullable<FilterRule["group"]>; rules: FilterRule[] };
+  const units: Unit[] = [];
+  for (const rule of rules) {
+    if (!rule.group) {
+      units.push({ rule });
+      continue;
+    }
+    const found = units.find((u) => "group" in u && u.group.id === rule.group!.id);
+    if (found && "group" in found) found.rules.push(rule);
+    else units.push({ group: rule.group, rules: [rule] });
+  }
+
+  /** "Where", then the joining word: a choice on the second line, plain text after it. */
+  const joiner = (i: number, value: FilterConjunction, onChange: (v: FilterConjunction) => void) =>
+    i === 0 ? (
+      <span className="w-[68px] shrink-0 pl-1 text-xs text-[var(--muted-foreground)]">Where</span>
+    ) : i === 1 ? (
+      <Select value={value} onChange={(v) => onChange(v as FilterConjunction)} className="w-[68px] shrink-0">
+        <option value="and">And</option>
+        <option value="or">Or</option>
+      </Select>
+    ) : (
+      <span className="w-[68px] shrink-0 pl-2 text-xs capitalize text-[var(--muted-foreground)]">{value}</span>
+    );
+
+  const ruleRow = (rule: FilterRule, lead: React.ReactNode) => {
+    const column = filterable.find((c) => c.key === rule.key) ?? filterable[0]!;
+    const operators = operatorsFor(column.type);
+    return (
+      <div key={rule.id} className="flex flex-wrap items-center gap-1.5 px-0.5 py-1">
+        {lead}
+        <Select
+          value={rule.key}
+          onChange={(key) => {
+            const next = filterable.find((c) => c.key === key)!;
+            // The old operator may not exist for the new column, so
+            // the rule falls back to that column's first one.
+            const ops = operatorsFor(next.type);
+            const keep = ops.some((o) => o.value === rule.op) ? rule.op : ops[0]!.value;
+            update(rule.id, { key, op: keep, value: "" });
+          }}
+          className="w-[112px] shrink-0"
+        >
+          {filterable.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </Select>
+        <Select
+          value={rule.op}
+          onChange={(op) => update(rule.id, { op: op as FilterOperator })}
+          className="w-[104px] shrink-0"
+        >
+          {operators.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </Select>
+        {VALUELESS_OPERATORS.includes(rule.op) ? (
+          <span className="min-w-0 flex-1" />
+        ) : (
+          <ValueField
+            column={column}
+            value={typeof rule.value === "string" ? rule.value : ""}
+            onChange={(v) => update(rule.id, { value: v })}
+          />
+        )}
+        <button
+          type="button"
+          title="Remove rule"
+          onClick={() => setRules(rules.filter((r) => r.id !== rule.id))}
+          className={ROW_ACTION}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <Popover
+      inline
+      width={620}
       openOnMount={openOnMount}
       openSignal={openSignal}
       chipActive
@@ -342,94 +452,60 @@ export function FilterBar({
     >
       {(close) => (
         <>
-          {rules.map((rule, i) => {
-            const column = filterable.find((c) => c.key === rule.key) ?? filterable[0]!;
-            const operators = operatorsFor(column.type);
-            const needsValue = !VALUELESS_OPERATORS.includes(rule.op);
-            return (
-              <div key={rule.id} className="flex items-center gap-1.5 px-0.5 py-1">
-                {/* The joining word appears once, on the second row, and
-                    changing it changes the whole set — which is what Notion's
-                    simple mode does and what people mean by "and". */}
-                {i === 0 ? (
-                  <span className="w-[68px] shrink-0 pl-1 text-xs text-[var(--muted-foreground)]">
-                    Where
-                  </span>
-                ) : i === 1 ? (
-                  <Select
-                    value={conjunction}
-                    onChange={(v) => setConjunction(v as FilterConjunction)}
-                    className="w-[68px] shrink-0"
+          {units.map((u, i) =>
+            "rule" in u ? (
+              ruleRow(u.rule, joiner(i, conjunction, setConjunction))
+            ) : (
+              <div key={u.group.id} className="flex flex-wrap items-start gap-1.5 px-0.5 py-1 sm:flex-nowrap">
+                <span className="flex h-9 shrink-0 items-center">{joiner(i, conjunction, setConjunction)}</span>
+                <div
+                  role="group"
+                  aria-label="Filter group"
+                  className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-muted/60 p-1"
+                >
+                  {u.rules.map((r, k) =>
+                    ruleRow(
+                      r,
+                      joiner(k, u.group.op, (op) =>
+                        setRules(rules.map((x) => (x.group?.id === u.group.id ? { ...x, group: { id: u.group.id, op } } : x))),
+                      ),
+                    ),
+                  )}
+                  <button
+                    type="button"
+                    className={ADD_ROW}
+                    onClick={() => {
+                      const at = rules.findIndex((r) => r.id === u.rules[u.rules.length - 1]!.id);
+                      setRules([...rules.slice(0, at + 1), newRule(u.group), ...rules.slice(at + 1)]);
+                    }}
                   >
-                    <option value="and">And</option>
-                    <option value="or">Or</option>
-                  </Select>
-                ) : (
-                  <span className="w-[68px] shrink-0 pl-2 text-xs capitalize text-[var(--muted-foreground)]">
-                    {conjunction}
-                  </span>
-                )}
-
-                <Select
-                  value={rule.key}
-                  onChange={(key) => {
-                    const next = filterable.find((c) => c.key === key)!;
-                    // The old operator may not exist for the new column, so
-                    // the rule falls back to that column's first one.
-                    const ops = operatorsFor(next.type);
-                    const keep = ops.some((o) => o.value === rule.op) ? rule.op : ops[0]!.value;
-                    update(rule.id, { key, op: keep, value: "" });
-                  }}
-                  className="w-[112px] shrink-0"
-                >
-                  {filterable.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.label}
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  value={rule.op}
-                  onChange={(op) => update(rule.id, { op: op as FilterOperator })}
-                  className="w-[104px] shrink-0"
-                >
-                  {operators.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </Select>
-
-                {needsValue ? (
-                  <ValueField
-                    column={column}
-                    value={typeof rule.value === "string" ? rule.value : ""}
-                    onChange={(v) => update(rule.id, { value: v })}
-                  />
-                ) : (
-                  <span className="min-w-0 flex-1" />
-                )}
-
+                    <Plus className="size-3.5" />
+                    Add filter rule
+                  </button>
+                </div>
                 <button
                   type="button"
-                  title="Remove rule"
-                  onClick={() => setRules(rules.filter((r) => r.id !== rule.id))}
-                  className={ROW_ACTION}
+                  title="Remove group"
+                  onClick={() => setRules(rules.filter((r) => r.group?.id !== u.group.id))}
+                  className={cn(ROW_ACTION, "mt-1")}
                 >
                   <X className="size-3.5" />
                 </button>
               </div>
-            );
-          })}
+            ),
+          )}
 
+          <button type="button" className={ADD_ROW} onClick={() => setRules([...rules, newRule()])}>
+            <Plus className="size-3.5" />
+            Add filter rule
+          </button>
           <button
             type="button"
             className={ADD_ROW}
-            onClick={() => setRules([...rules, ruleFor(filterable[0]!)])}
+            onClick={() => setRules([...rules, newRule({ id: nextRuleId(), op: "and" })])}
           >
-            <Plus className="size-3.5" />
-            Add filter rule
+            <CopyPlus className="size-3.5" />
+            Add filter group
           </button>
 
           {rules.length > 0 && (
@@ -472,7 +548,7 @@ function ValueField({
 
   if (options && options.length > 0) {
     return (
-      <Select value={value} onChange={onChange} className="min-w-0 flex-1">
+      <Select value={value} onChange={onChange} className="min-w-[140px] flex-1">
         <option value="">Select…</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -489,7 +565,7 @@ function ValueField({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder="Value"
-      className="h-7 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--foreground)]/25 focus:border-primary"
+      className="h-7 min-w-[140px] flex-1 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--foreground)]/25 focus:border-primary"
     />
   );
 }

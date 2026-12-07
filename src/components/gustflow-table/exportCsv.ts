@@ -31,6 +31,8 @@ function csvCell(value: unknown): string {
 /** RFC 4180 escape: wrap in quotes, double up internal quotes. */
 function escapeCsv(s: string): string {
   if (s == null) return "";
+  // a text starting like a formula would run when the file is opened in Excel: a leading quote keeps it text
+  if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s))) s = "'" + s;
   if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

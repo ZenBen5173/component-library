@@ -96,6 +96,8 @@ export type FilterRule = {
   key: string;
   op: FilterOperator;
   value: string | string[];
+  /** The filter group this rule sits in. `op` is the group's own And / Or, the same on all its rules. */
+  group?: { id: string; op: FilterConjunction };
 };
 
 /** How the rules combine. Notion's simple mode: one word for the whole set. */
@@ -171,6 +173,8 @@ export interface ColumnDef {
   filterable?: boolean;
   hidden?: boolean;
   width?: number;
+  /** Takes a share of the room left over on a wide screen (until someone sets its width). */
+  grow?: boolean;
   actions?: ActionDef[];
   renderCell?: (value: unknown, row: Record<string, unknown>) => ReactNode;
   /**
@@ -201,6 +205,27 @@ export interface ColumnDef {
 
 // --- DataTable props ---
 
+/** A small coloured label on a catalogue card, e.g. stock per unit. */
+export type CatalogueChip = { label: string; tone?: "ok" | "warn" | "bad" | "neutral"; title?: string };
+
+/** How a row becomes a picture card in the Catalogue view. */
+export interface CatalogueDef {
+  /** The picture's URL; none draws a placeholder. */
+  image: (row: Record<string, unknown>) => string | undefined;
+  /** Column key for the card's name. Defaults to `titleKey`, then the first title column. */
+  title?: string;
+  subtitle?: (row: Record<string, unknown>) => ReactNode;
+  /** Column keys shown as label and value, drawn the way the table draws them. Keep it to three or four. */
+  fields?: string[];
+  chips?: (row: Record<string, unknown>) => CatalogueChip[];
+  /** A corner ribbon that opens to its word on hover, e.g. "Clearance". */
+  ribbon?: (row: Record<string, unknown>) => { text: string; color?: string } | undefined;
+  /** One button that rises in when the card is hovered. */
+  action?: { label: string; doneLabel?: string; icon?: ReactNode; onClick: (row: Record<string, unknown>) => void };
+  /** Which view opens first. Default "catalogue". */
+  defaultView?: "catalogue" | "table";
+}
+
 export interface DataTableProps {
   columns: ColumnDef[];
   data: Record<string, unknown>[];
@@ -215,12 +240,32 @@ export interface DataTableProps {
    * so a dataset keyed on `uuid` or `sku` silently lost its selection state.
    */
   rowId?: (row: Record<string, unknown>) => string;
+  /** Extra classes for a row, e.g. a pending row faded with a dashed edge. */
+  rowClassName?: (row: Record<string, unknown>) => string | undefined;
   /**
    * Hand this in and the property menu can rename a column and change its
    * type; leave it out and those two rows are not offered, because there
    * would be nowhere to put the result.
    */
   onColumnsChange?: (next: ColumnDef[]) => void;
+  /** False keeps rename and icon but hides "Change type", for columns whose data is fixed by its source. */
+  canChangeType?: boolean;
+  /** For a page with its own search and filters: no search icon, its own filter button, and a slot under the toolbar for its pane. */
+  hideSearch?: boolean;
+  filterButton?: { active: boolean; onClick: () => void };
+  below?: ReactNode;
+  /** How many there are in all, when only the first ones are loaded. */
+  knownTotal?: number;
+  /** No sum / average / count row under the table. */
+  noTotals?: boolean;
+  /** Drawn at the left of the toolbar, e.g. view tabs. */
+  leading?: ReactNode;
+  /** Tables with the same id share one set of filters, e.g. a table and a board of the same rows. */
+  filterId?: string;
+  /** The filter to start with, until the person changes it. */
+  defaultRules?: FilterRule[];
+  /** Adds a Catalogue view: the same rows as picture cards, with Catalogue / Table tabs at the left of the toolbar. */
+  catalogue?: CatalogueDef;
   loading?: boolean;
   emptyState?: ReactNode;
   searchable?: boolean;

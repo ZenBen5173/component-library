@@ -8,6 +8,8 @@ import type {
   FilterConjunction,
   FilterRule,
 } from "./types";
+import { VALUELESS_OPERATORS } from "./types";
+import { useFilters } from "./filterStore";
 import { COLUMN_TYPE_REGISTRY, makeMatcher } from "./columnTypes";
 import { TABLE_PAGE_SIZE } from "./shims";
 
@@ -156,6 +158,9 @@ export interface UseDataTableOptions {
   pageSize?: number;
   /** Off renders the whole result set rather than a page of it. */
   paginated?: boolean;
+  /** Share filters between views (defaults to viewId), and what to start with. */
+  filterId?: string;
+  defaultRules?: FilterRule[];
   /** How a row identifies itself. Defaults to `row.id`. */
   rowId?: (row: Record<string, unknown>) => string;
 }
@@ -172,6 +177,8 @@ export function useDataTable(
     pageSize = TABLE_PAGE_SIZE,
     paginated = true,
     rowId = defaultRowId,
+    filterId = viewId,
+    defaultRules,
   } = options;
 
   // --- View type (Section J6) ---
@@ -223,17 +230,7 @@ export function useDataTable(
   }
 
   // The filter builder's own state.
-  const [rules, setRulesRaw] = useState<FilterRule[]>([]);
-  const [conjunction, setConjunctionRaw] = useState<FilterConjunction>("and");
-
-  function setRules(next: FilterRule[]) {
-    setRulesRaw(next);
-    if (viewId) saveSession(viewId, "rules", next);
-  }
-  function setConjunction(next: FilterConjunction) {
-    setConjunctionRaw(next);
-    if (viewId) saveSession(viewId, "conjunction", next);
-  }
+  const { rules, setRules, conjunction, setConjunction } = useFilters(filterId, defaultRules);
 
   /**
    * Which calculation sits under each column.
@@ -446,10 +443,6 @@ export function useDataTable(
       const legacy = savedSortAny as { key: string; dir: SortDir };
       setSortRaw([{ key: legacy.key, dir: legacy.dir }]);
     }
-    const savedRules = loadSession<FilterRule[]>(viewId, "rules", []);
-    if (savedRules.length > 0) setRulesRaw(savedRules);
-    const savedConjunction = loadSession<FilterConjunction | null>(viewId, "conjunction", null);
-    if (savedConjunction) setConjunctionRaw(savedConjunction);
     const savedAggregates = loadSession<Record<string, ColumnAggregate> | null>(
       viewId,
       "aggregates",
@@ -504,21 +497,30 @@ export function useDataTable(
     // The builder's rules, joined by the one conjunction. Evaluated before
     // anything else so an OR set is not silently ANDed with a column filter.
     if (rules.length > 0) {
-      // Each rule becomes a ready-made test once, not once per row.
-      const tests = rules
-        .map((rule) => {
-          const col = byKey.get(rule.key);
-          return col
-            ? { key: rule.key, matches: makeMatcher(rule.op, rule.value, col.type) }
-            : null;
-        })
-        .filter((t): t is { key: string; matches: (v: unknown) => boolean } => t !== null);
-
-      if (tests.length > 0) {
-        result =
-          conjunction === "and"
-            ? result.filter((row) => tests.every((t) => t.matches(row[t.key])))
-            : result.filter((row) => tests.some((t) => t.matches(row[t.key])));
+      // Each rule becomes a ready-made test once, not once per row. A rule still being filled in (no value yet)
+      // is left out: under "or" it would match everything.
+      type Row = Record<string, unknown>;
+      const units: ((row: Row) => boolean)[] = [];
+      const inGroup = new Map<string, { op: FilterConjunction; tests: ((row: Row) => boolean)[] }>();
+      for (const rule of rules) {
+        const col = byKey.get(rule.key);
+        if (!col || (!VALUELESS_OPERATORS.includes(rule.op) && !rule.value.length)) continue;
+        const matches = makeMatcher(rule.op, rule.value, col.type);
+        const test = (row: Row) => matches(row[rule.key]);
+        if (!rule.group) {
+          units.push(test);
+          continue;
+        }
+        const found = inGroup.get(rule.group.id);
+        if (found) found.tests.push(test);
+        else {
+          const g = { op: rule.group.op, tests: [test] };
+          inGroup.set(rule.group.id, g);
+          units.push((row) => (g.op === "and" ? g.tests.every((t) => t(row)) : g.tests.some((t) => t(row))));
+        }
+      }
+      if (units.length > 0) {
+        result = result.filter((row) => (conjunction === "and" ? units.every((u) => u(row)) : units.some((u) => u(row))));
       }
     }
 

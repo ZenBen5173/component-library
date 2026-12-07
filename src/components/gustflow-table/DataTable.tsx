@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ClipboardList, ChevronLeft, ChevronRight, ChevronDown, ChevronRight as ChevronRightIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +18,7 @@ import { CellRenderer } from "./components/CellRenderer";
 import { COLUMN_TYPE_REGISTRY } from "./columnTypes";
 import { downloadCsv } from "./exportCsv";
 import { FooterCell } from "./components/FooterCell";
+import { CatalogueGrid, ViewTabs, type CatalogueView } from "./components/CatalogueGrid";
 
 const ROW_HEIGHT = 44;
 /**
@@ -53,12 +54,14 @@ function PaginationControls({
   page,
   totalPages,
   totalRows,
+  knownTotal,
   perPage,
   onPageChange,
 }: {
   page: number;
   totalPages: number;
   totalRows: number;
+  knownTotal?: number;
   perPage: number;
   onPageChange: (p: number) => void;
 }) {
@@ -69,9 +72,9 @@ function PaginationControls({
   return (
     <div className="flex items-center justify-between px-1 py-3 text-sm">
       <span className="text-xs text-[var(--muted-foreground)]">
-        Showing {start}–{end} of {totalRows} rows
+        Showing {start}–{end} of {Math.max(totalRows, knownTotal ?? 0).toLocaleString()} rows
       </span>
-      <div className="flex items-center gap-1">
+      <div className={cn("flex items-center gap-1", totalPages < 2 && "hidden")}>
         <button
           type="button"
           disabled={page <= 1}
@@ -137,7 +140,18 @@ export function DataTable({
   titleKey,
   viewId,
   rowId = (row) => String(row.id ?? ""),
+  rowClassName,
   onColumnsChange,
+  canChangeType = true,
+  leading,
+  hideSearch,
+  filterButton,
+  below,
+  knownTotal,
+  noTotals,
+  filterId,
+  defaultRules,
+  catalogue,
   loading = false,
   emptyState,
   searchable = true,
@@ -183,8 +197,36 @@ export function DataTable({
     pageSize: rowsPerPage,
     paginated,
     rowId,
+    filterId,
+    defaultRules,
   });
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Which of the two views is showing. Seeded from the prop so the server and
+  // the first browser render agree; a remembered choice is applied after mount.
+  const [view, setViewRaw] = useState<CatalogueView>(catalogue?.defaultView ?? "catalogue");
+  const viewKey = viewId ? `fn-table-${viewId}-view` : null;
+  useEffect(() => {
+    if (!catalogue || !viewKey) return;
+    try {
+      const saved = sessionStorage.getItem(viewKey);
+      if (saved === "catalogue" || saved === "table") setViewRaw(saved);
+    } catch {
+      /* unreadable: keep the default */
+    }
+  }, [catalogue, viewKey]);
+  const setView = (v: CatalogueView) => {
+    setViewRaw(v);
+    if (viewKey) {
+      try {
+        sessionStorage.setItem(viewKey, v);
+      } catch {
+        /* full or private */
+      }
+    }
+  };
+  const asCards = !!catalogue && view === "catalogue";
+  const showTable = state.viewType === "table" && !asCards;
   const footerViewportRef = useRef<HTMLDivElement>(null);
 
   /** Keeps the totals row lined up with the columns above it. */
@@ -212,7 +254,7 @@ export function DataTable({
         onColumnsChange(columns.map((c) => (c.key === key ? { ...c, idPrefix } : c)))
     : undefined;
 
-  const onChangeType = onColumnsChange
+  const onChangeType = onColumnsChange && canChangeType
     ? (key: string, type: ColumnType) =>
         onColumnsChange(
           columns.map((c) =>
@@ -242,9 +284,25 @@ export function DataTable({
   const showSelectionCol = !!bulkActions;
   const SELECTION_COL_WIDTH = 36;
 
-  const totalMinWidth = state.orderedColumns.reduce((sum, col) => {
+  const fixedWidth = state.orderedColumns.reduce((sum, col) => {
     return sum + getColWidth(col, state.columnWidths);
   }, 40 + (showSelectionCol ? SELECTION_COL_WIDTH : 0)); // 40px for the ··· column
+
+  // On a wide screen the room left over goes to the columns that grow, so their text is not cut
+  const [boxWidth, setBoxWidth] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => setBoxWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [state.viewType, asCards]);
+  const growing = state.orderedColumns.filter((c) => c.grow && state.columnWidths[c.key] == null);
+  const extra = growing.length ? Math.max(0, Math.floor((boxWidth - fixedWidth) / growing.length)) : 0;
+  const shownColumns = extra
+    ? state.orderedColumns.map((c) => (growing.includes(c) ? { ...c, width: getColWidth(c, state.columnWidths) + extra } : c))
+    : state.orderedColumns;
+  const totalMinWidth = fixedWidth + extra * growing.length;
 
   // Section J7 polish — per-row checkbox cell.
   const renderRowCheckbox = (id: string) => {
@@ -267,17 +325,11 @@ export function DataTable({
 
   const clickable = typeof onRowClick === "function";
 
-  // Tri-state: a dash when only some of the page is ticked, which a plain
+  // Tri-state: a dash when only some of the rows are ticked, which a plain
   // boolean cannot say — it would read as "none selected".
-  const selectedOnPage = state.paginatedData.filter((r) =>
-    state.selectedIds.has(rowId(r)),
-  ).length;
-  const pageSelection: boolean | "indeterminate" =
-    selectedOnPage === 0
-      ? false
-      : selectedOnPage === state.paginatedData.length
-        ? true
-        : "indeterminate";
+  const selectedInView = state.processedData.filter((r) => state.selectedIds.has(rowId(r))).length;
+  const viewSelection: boolean | "indeterminate" =
+    selectedInView === 0 ? false : selectedInView === state.processedData.length ? true : "indeterminate";
 
   // Groups the user has asked to see in full, past GROUP_ROW_CAP.
   const [shownInFull, setShownInFull] = useState<Set<string>>(new Set());
@@ -289,7 +341,7 @@ export function DataTable({
   const renderCells = (row: Record<string, unknown>) => (
     <>
       {renderRowCheckbox(rowId(row))}
-      {state.orderedColumns.map((col) => {
+      {shownColumns.map((col) => {
         const w = getColWidth(col, state.columnWidths);
         const value = row[col.key];
         const isEditable = (col.editable ?? COLUMN_TYPE_REGISTRY[col.type].defaultEditable) && !!onEdit;
@@ -336,20 +388,31 @@ export function DataTable({
   // Any column with a calculation chosen, plus room to choose one: the
   // row is always there for a numeric table so there is somewhere to click.
   const hasFooter =
-    state.orderedColumns.some((c) => state.aggregates[c.key]) ||
-    state.orderedColumns.some((c) => c.type === "number");
+    !noTotals &&
+    (state.orderedColumns.some((c) => state.aggregates[c.key]) ||
+      state.orderedColumns.some((c) => c.type === "number"));
 
   const showVirtualized = !loading && state.paginatedData.length > 0;
   // Grouped rows are rendered whole, not by the page — so the pager, which
   // would sit underneath claiming "showing 1–25 of 1000", is hidden with them.
   const showPagination =
-    paginated && !state.groupBy && state.processedData.length > rowsPerPage;
+    paginated && !state.groupBy && state.processedData.length > 0;
 
   return (
     <div>
       {searchable && (
         <Toolbar
-          resultCount={state.resultCount}
+          leading={
+            catalogue ? (
+              <>
+                <ViewTabs view={view} onView={setView} id={viewId ?? "table"} />
+                {leading}
+              </>
+            ) : (
+              leading
+            )
+          }
+          hideSearch={hideSearch}
           search={state.search}
           setSearch={state.setSearch}
           searchOpen={state.searchOpen}
@@ -360,7 +423,7 @@ export function DataTable({
           columnOrder={state.columnOrder}
           setColumnOrder={state.setColumnOrder}
           hasSort={state.sort.length > 0}
-          hasFilters={state.rules.length > 0}
+          hasFilters={filterButton ? filterButton.active : state.rules.length > 0}
           onOpenSort={() => {
             if (state.sort.length === 0) {
               const first = columns.find(
@@ -370,7 +433,7 @@ export function DataTable({
             }
             askFor("sort");
           }}
-          onOpenFilter={() => {
+          onOpenFilter={filterButton?.onClick ?? (() => {
             if (state.rules.length === 0) {
               const first = columns.find(
                 (c) => c.filterable !== false && c.type !== "actions",
@@ -378,13 +441,14 @@ export function DataTable({
               if (first) return filterColumn(first.key);
             }
             askFor("filter");
-          }}
+          })}
           onExportCsv={
             exportable
               ? () => {
                   const visibleCols = state.orderedColumns.filter((c) => c.type !== "actions");
                   const filename = typeof exportable === "string" ? exportable : "export";
-                  downloadCsv(state.processedData, visibleCols, filename);
+                  const ticked = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
+                  downloadCsv(ticked.length ? ticked : state.processedData, visibleCols, filename);
                 }
               : undefined
           }
@@ -392,7 +456,6 @@ export function DataTable({
           onPageSizeChange={paginated ? setRowsPerPage : undefined}
           selectedCount={bulkActions ? state.selectedIds.size : 0}
           onClearSelection={bulkActions ? () => state.clearSelection() : undefined}
-          onSelectAll={bulkActions ? state.selectAllInView : undefined}
           onBulkDelete={
             bulkActions?.onDelete
               ? async () => {
@@ -415,6 +478,8 @@ export function DataTable({
         />
       )}
 
+      {below}
+
       {/* What is applied to the table right now, and where to change it. */}
       {state.viewType === "table" && (
         <ViewBar
@@ -436,8 +501,48 @@ export function DataTable({
       {/* Section J6 — Kanban / Calendar branches. Both consume the
           processedData (post-filter, post-sort) so search + filters apply
           identically across views. */}
+      {asCards && (
+        <div>
+          {loading ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="overflow-hidden rounded-xl border border-[var(--border)]">
+                  <Skeleton className="aspect-[4/3] w-full rounded-none" />
+                  <div className="space-y-2 p-3">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : state.processedData.length === 0 ? (
+            emptyState || (
+              <EmptyState
+                icon={<ClipboardList />}
+                title="No data"
+                description={state.search || state.hasActiveFilters ? "No items match your search or filters." : "There are no items to display."}
+              />
+            )
+          ) : (
+            <CatalogueGrid
+              // A new page or filter replays the entrance rather than leaving old cards in place.
+              key={`${state.page}-${state.processedData.length}`}
+              rows={state.paginatedData}
+              columns={state.orderedColumns}
+              def={catalogue!}
+              titleKey={titleKey}
+              rowId={rowId}
+              rowClassName={rowClassName}
+              onRowClick={clickable ? onRowClick : undefined}
+              selectedIds={bulkActions ? state.selectedIds : undefined}
+              onToggle={bulkActions ? state.toggleSelected : undefined}
+            />
+          )}
+        </div>
+      )}
+
       {/* Single scroll owner — only rendered for the table view. */}
-      {state.viewType === "table" && (
+      {showTable && (
       <div
         ref={scrollRef}
         onScroll={syncFooterScroll}
@@ -465,15 +570,15 @@ export function DataTable({
                   style={{ width: SELECTION_COL_WIDTH }}
                 >
                   <Checkbox
-                    aria-label="Select all on this page"
-                    checked={pageSelection}
-                    onCheckedChange={() => state.toggleAllOnPage()}
+                    aria-label="Select all"
+                    checked={viewSelection}
+                    onCheckedChange={() => (viewSelection === true ? state.clearSelection() : state.selectAllInView())}
                     animateIn={false}
                   />
                 </div>
               ) : undefined
             }
-            columns={state.orderedColumns}
+            columns={shownColumns}
             sort={state.sort}
             toggleSort={state.toggleSort}
             rules={state.rules}
@@ -506,7 +611,7 @@ export function DataTable({
                   {showSelectionCol && (
                     <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
                   )}
-                  {state.orderedColumns.map((col) => {
+                  {shownColumns.map((col) => {
                     const w = getColWidth(col, state.columnWidths);
                     return (
                       <div key={col.key} className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0" style={{ width: w }}>
@@ -552,10 +657,14 @@ export function DataTable({
                     {!collapsed && rows.map((row, rIdx) => (
                       <div
                         key={rowId(row) || `${group.value}-${rIdx}`}
+                        data-row-id={rowId(row)}
                         className={cn(
                           "flex border-t border-[var(--border)] transition-colors",
-                          "hover:bg-muted/40"
+                          "hover:bg-muted/40",
+                          clickable && "cursor-pointer",
+                          rowClassName?.(row),
                         )}
+                        onClick={clickable ? () => onRowClick!(row) : undefined}
                       >
                         {renderCells(row)}
                       </div>
@@ -584,11 +693,15 @@ export function DataTable({
                   <div
                     key={rowId(row) || virtualRow.index}
                     data-index={virtualRow.index}
+                    data-row-id={rowId(row)}
                     ref={virtualizer.measureElement}
                     className={cn(
                       "flex border-t border-[var(--border)] transition-colors",
-                      "hover:bg-muted/40"
+                      "hover:bg-muted/40",
+                      clickable && "cursor-pointer",
+                      rowClassName?.(row),
                     )}
+                    onClick={clickable ? () => onRowClick!(row) : undefined}
                     style={{
                       position: "absolute",
                       top: 0,
@@ -619,7 +732,7 @@ export function DataTable({
           makes a scroll container, which keeps a frozen first column
           working, and hides the second scrollbar that would otherwise
           appear under the first. */}
-      {state.viewType === "table" && hasFooter && (
+      {showTable && hasFooter && (
         <div
           ref={footerViewportRef}
           className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
@@ -629,7 +742,7 @@ export function DataTable({
               {showSelectionCol && (
                 <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
               )}
-              {state.orderedColumns.map((col) => {
+              {shownColumns.map((col) => {
                 const w = getColWidth(col, state.columnWidths);
                 const isFrozen = frozenKey === col.key;
                 const agg = state.aggregates[col.key];
@@ -668,16 +781,18 @@ export function DataTable({
 
       {/* The horizontal scrollbar, below the totals rather than cutting
           across the table above them. */}
-      {state.viewType === "table" && (
+      {showTable && (
         <ScrollRail targetRef={scrollRef} className="mt-1" />
       )}
 
       {/* Pagination — only shows in table view. */}
-      {state.viewType === "table" && showPagination && (
+      {/* Cards are never grouped, so they keep their pager when the table has a group set. */}
+      {state.viewType === "table" && (asCards ? paginated && state.processedData.length > 0 : showPagination) && (
         <PaginationControls
           page={state.page}
           totalPages={state.totalPages}
           totalRows={state.resultCount}
+          knownTotal={knownTotal}
           perPage={rowsPerPage}
           onPageChange={state.setPage}
         />

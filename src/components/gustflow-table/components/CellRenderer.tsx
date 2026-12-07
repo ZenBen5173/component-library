@@ -83,9 +83,12 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
         className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"}`}
         onClick={(e) => { e.stopPropagation(); onRowClick(row); }}
       >
-        <span className="font-medium text-[var(--foreground)] hover:underline cursor-pointer">
+        <button
+          type="button"
+          className="max-w-full truncate rounded-sm text-left align-bottom font-medium text-[var(--foreground)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+        >
           {s || <span className="text-[var(--muted-foreground)]">—</span>}
-        </span>
+        </button>
       </div>
     );
   }

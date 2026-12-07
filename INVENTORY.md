@@ -1,6 +1,6 @@
 # Component Inventory
 
-**78 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**79 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
 ## controls (10)
 
@@ -61,7 +61,7 @@
 | [Spacing, Radii & Shadows](src/registry/design/spacing-radii-shadows.tsx) | The scales components should pull from, so values stop being invented per component. | spacing, radius, shadow, tokens, design-system |
 | [Typography](src/registry/design/typography.tsx) | Type scale, weights and line heights — plus the case for replacing system-ui with a real typeface. | typography, fonts, scale, design-system |
 
-## App UI (22)
+## App UI (23)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
@@ -71,6 +71,7 @@
 | [Carousel](src/registry/app/carousel.tsx) | Stacked card carousel — cards recede behind the active one, with autoplay, arrows and indicators. | carousel, slider, testimonials, cards, app |
 | [Combobox](src/registry/app/combobox.tsx) | Searchable select with keyboard navigation and animated option filtering — for lists too long for a plain select. | combobox, select, search, autocomplete, form, app |
 | [Confirm Delete](src/registry/app/confirm-delete.tsx) | Type-to-confirm dialog for irreversible actions — each field unlocks the next, and the button stays dead until every one matches. | dialog, confirm, destructive, danger-zone, form, app, must-have |
+| [Data Catalogue](src/registry/app/data-catalogue.tsx) | The Data Table with a Catalogue view: the same rows as picture cards, switched from tabs on the toolbar — search, filters, sort and paging carry across. | table, catalogue, cards, grid, products, data, app |
 | [Data Table](src/registry/app/data-table.tsx) | Notion's database as a component: every property type, a property menu behind each heading, a sort and filter builder, group-by, per-column calculations, CSV export and virtualised rows. | table, data, sorting, filtering, grouping, virtualised, app |
 | [Date Picker](src/registry/app/date-picker.tsx) | Full month calendar in a popover, plus a compact inline strip for picking a day near today. | date, calendar, picker, form, app |
 | [Drawer](src/registry/app/drawer.tsx) | Bottom sheet that drags to dismiss — the mobile counterpart to the side sheet in Overlays. | drawer, bottom-sheet, mobile, overlay, app |

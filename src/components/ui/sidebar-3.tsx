@@ -91,14 +91,16 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 }
 
 function Toggle() {
-  const { open, toggleSidebar } = useSidebar();
-  const label = `${open ? "Hide" : "Show"} menu (${MOD} B)`;
+  const { open, openMobile, isMobile, toggleSidebar } = useSidebar();
+  // on the phone it closes the slide-over menu
+  const shown = isMobile ? openMobile : open;
+  const label = isMobile ? (shown ? "Close menu" : "Open menu") : `${shown ? "Hide" : "Show"} menu (${MOD} B)`;
   return (
     <motion.button
       type="button"
       aria-label={label}
       title={label}
-      aria-expanded={open}
+      aria-expanded={shown}
       onClick={toggleSidebar}
       whileTap={{ scale: 0.9 }}
       className="group/tog grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
@@ -310,7 +312,7 @@ function Frame({ brand, groups, active, onNavigate, user, label, children }: Omi
                     <span className="truncate text-sm font-semibold">{brand.name}</span>
                     {brand.sub ? <span className="truncate text-xs text-muted-foreground">{brand.sub}</span> : null}
                   </span>
-                  {isMobile ? null : <Toggle />}
+                  <Toggle />
                 </div>
               </SidebarMenuItem>
             </SidebarMenu>

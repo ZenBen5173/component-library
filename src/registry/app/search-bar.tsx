@@ -34,7 +34,6 @@ export default function SearchBarDemo() {
   const [brand, setBrand] = useState("");
   const [cat, setCat] = useState("");
   const [inStock, setInStock] = useState("any");
-  const [searched, setSearched] = useState("");
 
   const fits = (i: (typeof ITEMS)[number]) => (!brand || i.brand === brand) && (!cat || i.cat === cat) && (inStock === "any" || !i.stock.startsWith("0"));
   const match = (i: Hit, words: string) => words.toLowerCase().split(/\s+/).filter(Boolean).every((w) => `${i.desc} ${i.code}`.toLowerCase().includes(w));
@@ -71,8 +70,6 @@ export default function SearchBarDemo() {
     setInStock("any");
   };
 
-  const results = ITEMS.filter((i) => fits(i) && (!searched || match(i, searched)));
-
   return (
     <div className="min-h-[640px] bg-neutral-100 p-6 pt-14 dark:bg-background">
       <div className="mx-auto w-full max-w-2xl">
@@ -85,7 +82,6 @@ export default function SearchBarDemo() {
           chips={chips}
           onQ={setQ}
           onSearch={() => {
-            setSearched(q);
             if (q.trim()) setRecent((r) => [q.trim(), ...r.filter((x) => x !== q.trim())].slice(0, 8));
           }}
           onAdd={() => {}}
@@ -97,18 +93,6 @@ export default function SearchBarDemo() {
             panel: () => <FilterPane rules={rules} onClear={clear} err="" />,
           }}
         />
-        <p className="px-1 pb-2 pt-5 text-xs text-muted-foreground">
-          {results.length} items{searched ? ` for “${searched}”` : ""}
-        </p>
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {results.map((i) => (
-            <li key={i.code} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              <span className="min-w-0 flex-1 truncate">{i.desc}</span>
-              <span className="font-mono text-xs text-muted-foreground">{i.code}</span>
-              <span className="w-24 text-right text-xs text-muted-foreground tabular-nums">{i.stock}</span>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );

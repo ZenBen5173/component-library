@@ -1,3 +1,4 @@
+import type { ViewSettingsProps } from "./components/ViewSettings";
 import type { ReactNode, ComponentType } from "react";
 
 // --- Sort & Filter primitives ---
@@ -96,7 +97,7 @@ export type FilterRule = {
   key: string;
   op: FilterOperator;
   value: string | string[];
-  /** The filter group this rule sits in. `op` is the group's own And / Or, the same on all its rules. */
+  /** the filter group this rule sits in. `op` is the group's own And / Or, the same on all its rules. */
   group?: { id: string; op: FilterConjunction };
 };
 
@@ -173,7 +174,9 @@ export interface ColumnDef {
   filterable?: boolean;
   hidden?: boolean;
   width?: number;
-  /** Takes a share of the room left over on a wide screen (until someone sets its width). */
+  /** offered under View settings → Group. Default: text, select, status and person columns. */
+  groupable?: boolean;
+  /** takes a share of the room left over on a wide screen (until someone sets its width). */
   grow?: boolean;
   actions?: ActionDef[];
   renderCell?: (value: unknown, row: Record<string, unknown>) => ReactNode;
@@ -240,7 +243,7 @@ export interface DataTableProps {
    * so a dataset keyed on `uuid` or `sku` silently lost its selection state.
    */
   rowId?: (row: Record<string, unknown>) => string;
-  /** Extra classes for a row, e.g. a pending row faded with a dashed edge. */
+  /** extra classes for a row (e.g. a pending row faded with a dashed edge). */
   rowClassName?: (row: Record<string, unknown>) => string | undefined;
   /**
    * Hand this in and the property menu can rename a column and change its
@@ -248,24 +251,38 @@ export interface DataTableProps {
    * would be nowhere to put the result.
    */
   onColumnsChange?: (next: ColumnDef[]) => void;
-  /** False keeps rename and icon but hides "Change type", for columns whose data is fixed by its source. */
+  /** false keeps rename + icon but hides "Change type" (for columns whose data is fixed by its source). */
   canChangeType?: boolean;
-  /** For a page with its own search and filters: no search icon, its own filter button, and a slot under the toolbar for its pane. */
+  /** a page with its own search and filters: no search icon, its own filter button and its pane. */
   hideSearch?: boolean;
   filterButton?: { active: boolean; onClick: () => void };
+  /** the page's own sort (e.g. the order a server sends them in), behind the table's Sort icon. */
+  sortButton?: { active: boolean; onClick: () => void };
+  /** told about every change to the toolbar search, so a page can also search the server. */
+  onSearchChange?: (q: string) => void;
   below?: ReactNode;
-  /** How many there are in all, when only the first ones are loaded. */
+  /** how many there are in all, when only the first ones are loaded. */
   knownTotal?: number;
-  /** No sum / average / count row under the table. */
+  /** no sum / average / count row under the table. */
   noTotals?: boolean;
-  /** Drawn at the left of the toolbar, e.g. view tabs. */
+  /** view tabs, drawn at the left of the toolbar. */
   leading?: ReactNode;
-  /** Tables with the same id share one set of filters, e.g. a table and a board of the same rows. */
-  filterId?: string;
-  /** The filter to start with, until the person changes it. */
-  defaultRules?: FilterRule[];
-  /** Adds a Catalogue view: the same rows as picture cards, with Catalogue / Table tabs at the left of the toolbar. */
+  /** the page's parts of the view settings menu (layout Table / Board, its own group-by, card fields). */
+  view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
+  /** the layouts this table offers under View settings → Layout (first one opens first). */
+  layouts?: import("./components/Views").Layout[];
+  /** Gallery as the library's Catalogue card: picture, chips, ribbon, one action, ticking. Without `layouts` it gives Gallery and Table. */
   catalogue?: CatalogueDef;
+  /** how rows look as cards in Board / Gallery / List. */
+  cards?: import("./components/Views").CardDef;
+  /** group the rows by this column key, set by the page (its own Group by, shared with its board). */
+  groupBy?: string | null;
+  /** drawn at the right of the toolbar, just before its icons (e.g. the "1 rule" chip). */
+  beforeTools?: ReactNode;
+  /** tables with the same id share one set of filters (e.g. a table and a board of the same rows). */
+  filterId?: string;
+  /** the filter to start with, until the person changes it. */
+  defaultRules?: FilterRule[];
   loading?: boolean;
   emptyState?: ReactNode;
   searchable?: boolean;

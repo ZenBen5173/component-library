@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
-import { Search, Filter, X, Trash2, Columns3, ArrowDownUp } from "lucide-react";
-import { ColumnVisibilityMenu } from "./ColumnHeader";
-import { TableMenu } from "./TableMenu";
+import { useRef, useEffect } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Filter as Funnel } from "lucide-react";
+import { Search, X, Trash2, ArrowDownUp, Table2, FileText, FileDown, CopyPlus, Hash } from "lucide-react";
+import { PAGE_SIZES } from "./TableMenu";
+import { ViewSettings, type ViewSettingsProps } from "./ViewSettings";
 import type { ColumnDef } from "../types";
 import { cn } from "@/lib/utils";
 
@@ -11,8 +13,9 @@ export type ToolbarViewType = "table" | "kanban" | "calendar";
 
 interface ToolbarProps {
   hideSearch?: boolean;
-  /** Anything drawn at the left of the toolbar row, e.g. view tabs. */
+  /** view tabs, on the left of the same row. */
   leading?: React.ReactNode;
+  beforeTools?: React.ReactNode;
   search: string;
   setSearch: (s: string) => void;
   searchOpen: boolean;
@@ -32,6 +35,8 @@ interface ToolbarProps {
    *  that triggers the consumer's CSV-download handler with the current
    *  filtered/sorted/visible row set. */
   onExportCsv?: () => void;
+  /** View settings → Export, in the format picked */
+  onExport?: (format: "xlsx" | "csv" | "pdf" | "copy" | "json") => void | Promise<void>;
   /** Start (and open) a sort or a filter from nothing. */
   onOpenSort?: () => void;
   onOpenFilter?: () => void;
@@ -40,6 +45,10 @@ interface ToolbarProps {
   /** Rows per page, and the setter behind the menu. */
   pageSize?: number;
   onPageSizeChange?: (size: number) => void;
+  /** the page's own parts of the view settings menu (layout, its group-by, card fields). */
+  view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
+  groupBy?: string | null;
+  setGroupBy?: (key: string | null) => void;
   /** Section J7 — bulk-action selection summary + delete button. */
   selectedCount?: number;
   onClearSelection?: () => void;
@@ -48,6 +57,7 @@ interface ToolbarProps {
 
 export function Toolbar({
   leading,
+  beforeTools,
   hideSearch,
   search,
   setSearch,
@@ -59,6 +69,7 @@ export function Toolbar({
   columnOrder,
   setColumnOrder,
   onExportCsv,
+  onExport,
   onOpenSort,
   onOpenFilter,
   hasSort,
@@ -68,9 +79,10 @@ export function Toolbar({
   selectedCount = 0,
   onClearSelection,
   onBulkDelete,
+  view,
+  groupBy,
+  setGroupBy,
 }: ToolbarProps) {
-  const colMenuBtnRef = useRef<HTMLButtonElement>(null);
-  const [colMenuOpen, setColMenuOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -80,7 +92,7 @@ export function Toolbar({
   }, [searchOpen]);
 
   return (
-    <div className={cn("flex items-center gap-3 mb-3", leading && "flex-wrap gap-y-1 border-b border-[var(--border)]")}>
+    <div className={cn("flex items-center gap-3 mb-3", leading && "flex-wrap gap-y-1 border-b border-[var(--border)] pb-2")}>
       {leading}
       {/* Section J7 — bulk action bar (replaces filter/group/search controls when active). */}
       {selectedCount > 0 && (
@@ -121,33 +133,52 @@ export function Toolbar({
       )}
 
       <div className="ml-auto flex items-center gap-1.5">
+        {beforeTools}
         {/* Search */}
-        <div className={cn("flex items-center", hideSearch && "hidden")}>
-          {searchOpen && (
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Escape") toggleSearchOpen(); }}
-              placeholder="Search..."
-              className="w-full sm:w-48 h-8 px-3 text-sm border border-[var(--border)] rounded-md bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-accent mr-1"
-            />
+        {/* the search icon grows into the box. The box widens out of the icon, the icon rides to its
+            left edge and stays there, and the text box fades in once there is room to type. */}
+        <motion.div
+          initial={false}
+          animate={{ width: searchOpen ? Math.min(240, Math.round((typeof window === "undefined" ? 400 : window.innerWidth) * 0.62)) : 32 }}
+          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+          className={cn(
+            "relative flex h-8 shrink-0 items-center overflow-hidden rounded-md border transition-colors duration-200",
+            searchOpen ? "border-[var(--border)] bg-[var(--background)] focus-within:ring-2 focus-within:ring-accent" : "border-transparent",
+            !searchOpen && search && "bg-primary/10",
+            hideSearch && "hidden",
           )}
+        >
           <button
             type="button"
             onClick={toggleSearchOpen}
-            className={cn(
-              "p-2 rounded-md transition-colors",
-              searchOpen || search
-                ? "text-primary bg-primary/10"
-                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
-            )}
+            aria-label="Search"
+            aria-expanded={searchOpen}
             title="Search"
+            className={cn(
+              "absolute inset-y-0 left-0 grid w-[30px] place-items-center rounded-md leading-none transition-colors [&>*]:block",
+              searchOpen ? "text-[var(--muted-foreground)]" : search ? "text-primary" : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
+            )}
           >
             <Search className="h-4 w-4" />
           </button>
-        </div>
+          <AnimatePresence>
+            {searchOpen && (
+              <motion.input
+                key="search"
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") toggleSearchOpen(); }}
+                placeholder="Search..."
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0, transition: { delay: 0.08, duration: 0.18 } }}
+                exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                className="h-full w-full min-w-0 bg-transparent pl-8 pr-2.5 text-base sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
+              />
+            )}
+          </AnimatePresence>
+        </motion.div>
 
 
         {/* Sort and filter. The bar under the toolbar shows what is applied;
@@ -159,7 +190,7 @@ export function Toolbar({
             onClick={onOpenSort}
             title="Sort"
             className={cn(
-              "rounded-md p-2 transition-colors",
+              "grid size-8 shrink-0 place-items-center rounded-md leading-none transition-colors [&>*]:block",
               hasSort
                 ? "bg-primary/10 text-primary"
                 : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
@@ -173,56 +204,68 @@ export function Toolbar({
             type="button"
             onClick={onOpenFilter}
             title="Filter"
+            aria-label="Filter"
             className={cn(
-              "rounded-md p-2 transition-colors",
+              "group/filter grid size-8 shrink-0 place-items-center rounded-md leading-none transition-colors [&>*]:block",
               hasFilters
                 ? "bg-primary/10 text-primary"
                 : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
             )}
           >
-            <Filter className="h-4 w-4" />
+            {/* the component library's funnel; tips a little on hover */}
+            <Funnel className="h-4 w-4 transition-transform duration-200 group-hover/filter:-rotate-12" />
           </button>
         )}
 
-        {/* Column visibility — next to filter, since both narrow what the
-            table shows. */}
-        {allColumns && hiddenColumns && toggleColumn && (
-          <div className="relative">
-            <button
-              ref={colMenuBtnRef}
-              type="button"
-              onClick={() => setColMenuOpen((o) => !o)}
-              className={cn(
-                "p-2 rounded-md transition-colors",
-                colMenuOpen || hiddenColumns.size > 0
-                  ? "text-primary bg-primary/10"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]",
-              )}
-              title="Show/hide columns"
-            >
-              <Columns3 className="h-4 w-4" />
-            </button>
-            {colMenuOpen && (
-              <ColumnVisibilityMenu
-                columns={allColumns}
-                hiddenColumns={hiddenColumns}
-                toggleColumn={toggleColumn}
-                columnOrder={columnOrder ?? []}
-                setColumnOrder={setColumnOrder ?? (() => {})}
-                onClose={() => setColMenuOpen(false)}
-                anchorRef={colMenuBtnRef}
-              />
-            )}
-          </div>
-        )}
-
-        {/* Everything that configures the table rather than filters it. */}
-        <TableMenu
-          pageSize={pageSize}
-          onPageSizeChange={onPageSizeChange}
-          onExportCsv={onExportCsv}
+        {/* one view settings icon (Notion's database menu): layout, properties, group, card fields,
+            rows per page and CSV. Filter, sort and search keep their own icons above. */}
+        <ViewSettings
+          layout={view?.layout}
+          properties={
+            allColumns && hiddenColumns && toggleColumn && !view?.card
+              ? {
+                  items: orderCols(allColumns, columnOrder)
+                    .filter((c) => c.type !== "actions")
+                    .map((c) => ({ key: c.key, label: c.label, on: !hiddenColumns.has(c.key) })),
+                  onToggle: toggleColumn,
+                }
+              : undefined
+          }
+          group={
+            view?.group ??
+            (!view?.card && setGroupBy && allColumns
+              ? {
+                  value: groupBy ?? null,
+                  options: allColumns.filter((c) => c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type)).map((c) => ({ value: c.key, label: c.label })),
+                  onChange: setGroupBy,
+                }
+              : undefined)
+          }
+          card={view?.card}
+          rows={onPageSizeChange ? { value: pageSize, options: [...PAGE_SIZES, 0], onChange: onPageSizeChange } : undefined}
+          exports={
+            onExport
+              ? [
+                  { key: "xlsx", label: "Excel", hint: ".xlsx", icon: Table2, run: () => onExport("xlsx") },
+                  { key: "csv", label: "CSV", hint: ".csv", icon: FileText, run: () => onExport("csv") },
+                  { key: "pdf", label: "PDF / print", hint: ".pdf", icon: FileDown, run: () => onExport("pdf") },
+                  { key: "copy", label: "Copy rows", hint: "paste anywhere", icon: CopyPlus, run: () => onExport("copy") },
+                  { key: "json", label: "JSON", hint: ".json", icon: Hash, run: () => onExport("json") },
+                ]
+              : undefined
+          }
         />
       </div>
     </div>
   );
+}
+
+/** columns in the order the person arranged them (any not in the saved order go last) */
+function orderCols(cols: ColumnDef[], order?: string[]) {
+  if (!order?.length) return cols;
+  const at = (k: string) => {
+    const i = order.indexOf(k);
+    return i === -1 ? order.length : i;
+  };
+  return [...cols].sort((a, b) => at(a.key) - at(b.key));
 }

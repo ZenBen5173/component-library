@@ -1,0 +1,224 @@
+"use client";
+
+/**
+ * the table's other layouts, like Notion's database views. Each one draws the same rows the table would
+ * (after search, filter and sort), so switching view keeps everything that is set:
+ *   Board   columns of cards, one per value of the group-by property (always grouped)
+ *   Gallery picture cards in a grid (the component library's Data Catalogue card)
+ *   List    one compact line per row
+ * Which properties a card or line shows comes from View settings → Card shows.
+ */
+import { useState, type PointerEvent, type ReactNode } from "react";
+import { motion } from "motion/react";
+import { ImageOff } from "lucide-react";
+import { tween } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import type { ColumnDef } from "../types";
+import { CellRenderer } from "./CellRenderer";
+
+type Row = Record<string, unknown>;
+export type Layout = "table" | "board" | "gallery" | "list";
+export type LaneStyle = { pill: string; dot: string; tint: string; strong?: boolean };
+/** What a page can add to its cards (all optional; without them a card is drawn from its columns). */
+export type CardDef = {
+  /** the card's picture (Gallery) */
+  image?: (row: Row) => string | undefined;
+  subtitle?: (row: Row) => ReactNode;
+  /** the page's own card body, given the properties picked in Card shows */
+  render?: (row: Row, shown: Set<string>) => ReactNode;
+  /** properties a card shows until the person picks their own */
+  fields?: string[];
+  /** a lane's colours, by group property and value */
+  lane?: (key: string, value: string) => LaneStyle | undefined;
+  /** a card that needs a person's eye (red border) */
+  alert?: (row: Row) => boolean;
+};
+
+const GREY: LaneStyle = { pill: "bg-muted text-foreground", dot: "bg-muted-foreground", tint: "bg-muted/40" };
+const NONE = "No value";
+
+function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
+  if (!cols.length) return null;
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs">
+      {cols.map((col) => (
+        <div key={col.key} className="contents">
+          <dt className="text-muted-foreground">{col.label}</dt>
+          <dd className="min-w-0 overflow-hidden">
+            <CellRenderer column={col} value={row[col.key]} row={row} isWrapped={false} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/* ---------- Board ---------- */
+export function BoardView({ rows, columns, titleCol, groupKey, shown, def, rowId, onOpen, hideEmpty }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; groupKey: string; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void; hideEmpty: boolean }) {
+  const [more, setMore] = useState<Record<string, number>>({});
+  const col = columns.find((c) => c.key === groupKey);
+  const val = (r: Row) => {
+    const v = r[groupKey];
+    return v == null || v === "" ? NONE : String(v);
+  };
+  // the property's own options give the lanes and their order (empty ones too, like Notion); otherwise biggest first
+  const count = new Map<string, number>();
+  rows.forEach((r) => count.set(val(r), (count.get(val(r)) ?? 0) + 1));
+  // rows hold an option's value; its lane shows the option's label
+  const declared = (col?.options ?? []).map((o) => o.value);
+  const name = (lane: string) => col?.options?.find((o) => o.value === lane)?.label ?? lane;
+  const lanes = declared.length ? [...declared, ...[...count.keys()].filter((k) => !declared.includes(k))] : [...count.entries()].sort((a, b) => (a[0] === NONE ? 1 : b[0] === NONE ? -1 : b[1] - a[1] || a[0].localeCompare(b[0]))).map(([k]) => k);
+  const show = lanes.filter((l) => !hideEmpty || count.get(l));
+  const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
+  return (
+    <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${show.length}, minmax(260px, 1fr))` }}>
+      {show.map((lane) => {
+        const st = def?.lane?.(groupKey, name(lane)) ?? GREY;
+        const list = rows.filter((r) => val(r) === lane);
+        const max = more[lane] ?? 20;
+        return (
+          <section key={lane} aria-label={name(lane)} className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", st.tint)}>
+            <span className="flex items-center gap-2.5 px-1 py-1">
+              <span className={cn("inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-sm font-medium", st.pill, st.strong && "font-semibold")}>
+                <span className={cn("size-2 shrink-0 rounded-full", st.dot)} />
+                {name(lane)}
+              </span>
+              <span className="text-sm text-muted-foreground tabular-nums">{list.length}</span>
+            </span>
+            {list.slice(0, max).map((r, i) => (
+              <motion.button
+                key={rowId(r) || i}
+                type="button"
+                onClick={() => onOpen?.(r)}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...tween("base"), delay: Math.min(i, 8) * 0.03 }}
+                className={cn(
+                  "flex w-full min-w-0 flex-col gap-2 rounded-md border bg-card px-3 py-3 text-left shadow-[0_1px_2px_rgba(0,0,0,.05)] outline-none transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:shadow-[0_4px_14px_rgba(0,0,0,.08)] focus-visible:ring-2 focus-visible:ring-ring",
+                  def?.alert?.(r) ? "border-red-500/60" : "border-border hover:border-input",
+                )}
+              >
+                {def?.render ? (
+                  def.render(r, shown)
+                ) : (
+                  <>
+                    <span className="line-clamp-2 text-sm font-medium">{String(titleCol ? r[titleCol.key] ?? "" : "") || "Untitled"}</span>
+                    {def?.subtitle ? <span className="truncate text-xs text-muted-foreground">{def.subtitle(r)}</span> : null}
+                    <Fields cols={fieldCols} row={r} />
+                  </>
+                )}
+              </motion.button>
+            ))}
+            {list.length > max ? (
+              <button type="button" onClick={() => setMore({ ...more, [lane]: max + 20 })} className="rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">
+                Show {Math.min(20, list.length - max)} more of {list.length - max}
+              </button>
+            ) : null}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Gallery (the library's Data Catalogue card) ---------- */
+function Picture({ src, alt }: { src?: string; alt: string }) {
+  const [bad, setBad] = useState(false);
+  return src && !bad ? (
+    <img src={src} alt={alt} loading="lazy" draggable={false} onError={() => setBad(true)} className="size-full object-cover transition-transform duration-500 ease-out group-hover/card:scale-[1.06]" />
+  ) : (
+    <span aria-hidden className="grid size-full place-items-center bg-muted text-muted-foreground/60">
+      <ImageOff className="size-8" strokeWidth={1.25} />
+    </span>
+  );
+}
+export function GalleryView({ rows, columns, titleCol, shown, def, rowId, onOpen }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void }) {
+  const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
+  // a long list draws in steps of 60, so a thousand rows don't all animate in at once
+  const [max, setMax] = useState(60);
+  const track = (e: PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--x", `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty("--y", `${e.clientY - r.top}px`);
+  };
+  return (
+    <>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
+      {rows.slice(0, max).map((r, i) => {
+        const title = String(titleCol ? r[titleCol.key] ?? "" : "");
+        return (
+          <motion.article
+            key={rowId(r) || i}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...tween("slow"), delay: Math.min(i, 12) * 0.035 }}
+            onPointerMove={track}
+            onClick={onOpen ? () => onOpen(r) : undefined}
+            className={cn(
+              "group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-[translate,border-color,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:border-foreground/20 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,.45)]",
+              def?.alert?.(r) ? "border-red-500/60" : "border-border",
+              onOpen && "cursor-pointer",
+            )}
+          >
+            <span aria-hidden className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100" style={{ background: "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)" }} />
+            {def?.image ? (
+              <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
+                <Picture src={def.image(r)} alt={title} />
+              </div>
+            ) : null}
+            <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+              {def?.render ? (
+                def.render(r, shown)
+              ) : (
+                <>
+                  <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">{title || "Untitled"}</h3>
+                  {def?.subtitle ? <p className="-mt-1 truncate text-xs text-muted-foreground">{def.subtitle(r)}</p> : null}
+                  <Fields cols={fieldCols} row={r} />
+                </>
+              )}
+            </div>
+          </motion.article>
+        );
+      })}
+    </div>
+    {rows.length > max ? (
+      <button type="button" onClick={() => setMax(max + 60)} className="mt-3 w-full rounded-md border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+        Show {Math.min(60, rows.length - max)} more of {(rows.length - max).toLocaleString()}
+      </button>
+    ) : null}
+    </>
+  );
+}
+
+/* ---------- List ---------- */
+export function ListView({ rows, columns, titleCol, shown, def, rowId, onOpen }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void }) {
+  const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {rows.map((r, i) => (
+        <motion.button
+          key={rowId(r) || i}
+          type="button"
+          onClick={() => onOpen?.(r)}
+          initial={{ opacity: 0, x: -6 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ ...tween("base"), delay: Math.min(i, 12) * 0.02 }}
+          className={cn("group/line flex w-full min-w-0 items-center gap-4 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50", i > 0 && "border-t border-border")}
+        >
+          <span className={cn("size-1.5 shrink-0 rounded-full transition-transform group-hover/line:scale-150", def?.alert?.(r) ? "bg-red-500" : "bg-muted-foreground/40")} />
+          <span className="min-w-40 flex-1 truncate text-sm font-medium">{String(titleCol ? r[titleCol.key] ?? "" : "") || "Untitled"}</span>
+          {fieldCols.length ? (
+            // what doesn't fit fades out at the right edge instead of being cut off
+            <span className="hidden min-w-0 items-center gap-4 overflow-hidden pr-6 [mask-image:linear-gradient(to_left,transparent,black_1.5rem)] sm:flex">
+              {fieldCols.map((c) => (
+                <span key={c.key} className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
+                  <CellRenderer column={c} value={r[c.key]} row={r} isWrapped={false} />
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </motion.button>
+      ))}
+    </div>
+  );
+}

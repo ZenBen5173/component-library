@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ClipboardList, ChevronLeft, ChevronRight, ChevronDown, ChevronRight as ChevronRightIcon } from "lucide-react";
+import { ClipboardList, ChevronLeft, ChevronRight, ChevronDown, ChevronRight as ChevronRightIcon, KanbanSquare, LayoutGrid, List, Table2, type LucideIcon } from "lucide-react";
+import { BoardView, GalleryView, ListView, type Layout } from "./components/Views";
+import { CatalogueGrid } from "./components/CatalogueGrid";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "./shims";
 import { cn } from "@/lib/utils";
 import { TABLE_PAGE_SIZE } from "./shims";
-import { operatorsFor, type ColumnType, type DataTableProps } from "./types";
+import { operatorsFor, type ColumnDef, type ColumnType, type DataTableProps } from "./types";
 import { useDataTable } from "./useDataTable";
 import { Toolbar } from "./components/Toolbar";
 import { ScrollRail } from "./components/ScrollRail";
@@ -16,9 +18,8 @@ import { ViewBar } from "./components/ViewBar";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
 import { CellRenderer } from "./components/CellRenderer";
 import { COLUMN_TYPE_REGISTRY } from "./columnTypes";
-import { downloadCsv } from "./exportCsv";
+import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
 import { FooterCell } from "./components/FooterCell";
-import { CatalogueGrid, ViewTabs, type CatalogueView } from "./components/CatalogueGrid";
 
 const ROW_HEIGHT = 44;
 /**
@@ -144,26 +145,51 @@ export function DataTable({
   onColumnsChange,
   canChangeType = true,
   leading,
+  beforeTools,
   hideSearch,
   filterButton,
+  sortButton,
+  onSearchChange,
   below,
   knownTotal,
   noTotals,
   filterId,
   defaultRules,
-  catalogue,
   loading = false,
   emptyState,
   searchable = true,
-  paginated = true,
+  paginated: pagedByDefault = true,
   frozenFirstColumn = false,
   exportable,
   bulkActions,
   pageSize = TABLE_PAGE_SIZE,
+  view,
+  groupBy: outerGroup,
+  layouts: layoutsProp,
+  cards,
+  catalogue,
 }: DataTableProps) {
+  const layouts: Layout[] | undefined = layoutsProp ?? (catalogue ? (catalogue.defaultView === "table" ? ["table", "gallery"] : ["gallery", "table"]) : undefined);
   // Seeded from the prop and then owned here, so "rows per page" in the menu
   // is a live setting rather than something only the consumer can change.
-  const [rowsPerPage, setRowsPerPage] = useState(pageSize);
+  // the choice is kept per table in this browser; 0 = All (no pages). A page that shows everything by
+  // default (paginated={false}) still offers it.
+  const rowsKey = `fn-view:${viewId ?? "table"}:rows`;
+  const [rowsChoice, setRowsChoice] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(rowsKey);
+      if (v != null) setRowsChoice(Number(v));
+    } catch {
+      /* unreadable: keep the default */
+    }
+  }, [rowsKey]);
+  const rowsPerPage = rowsChoice || pageSize;
+  const paginated = rowsChoice == null ? pagedByDefault : rowsChoice > 0;
+  const setRowsPerPage = (n: number) => {
+    setRowsChoice(n);
+    try { localStorage.setItem(rowsKey, String(n)); } catch { /* private mode */ }
+  };
 
   /**
    * Which panel the toolbar just asked for.
@@ -172,9 +198,9 @@ export function DataTable({
    * until its first rule does — so the toolbar's icons create that first entry
    * and name the panel, which then opens as it appears.
    */
-  const [openPanel, setOpenPanel] = useState<{ panel: "sort" | "filter"; n: number } | null>(null);
+  const [openPanel, setOpenPanel] = useState<{ panel: "sort" | "filter"; n: number; toggle?: boolean } | null>(null);
   const askSeq = useRef(0);
-  const askFor = (panel: "sort" | "filter") => setOpenPanel({ panel, n: (askSeq.current += 1) });
+  const askFor = (panel: "sort" | "filter", toggle = false) => setOpenPanel({ panel, n: (askSeq.current += 1), toggle });
   // A request is used once. Left standing, it reopened that panel whenever its
   // chip next appeared — say a sort added later from a column's menu.
   useEffect(() => {
@@ -205,35 +231,52 @@ export function DataTable({
     filterId,
     defaultRules,
   });
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  // Which of the two views is showing. Seeded from the prop so the server and
-  // the first browser render agree; a remembered choice is applied after mount.
-  const [view, setViewRaw] = useState<CatalogueView>(catalogue?.defaultView ?? "catalogue");
-  const viewKey = viewId ? `fn-table-${viewId}-view` : null;
-  const hasCatalogue = !!catalogue;
+  // a page that sets its own group-by (shared with its board) leads; the table follows it
   useEffect(() => {
-    if (!hasCatalogue || !viewKey) return;
-    try {
-      const saved = sessionStorage.getItem(viewKey);
-      if (saved === "catalogue" || saved === "table") setViewRaw(saved);
-    } catch {
-      /* unreadable: keep the default */
-    }
-    // A boolean, not the object: callers usually pass a fresh object each render.
-  }, [hasCatalogue, viewKey]);
-  const setView = (v: CatalogueView) => {
-    setViewRaw(v);
-    if (viewKey) {
+    if (outerGroup !== undefined && outerGroup !== state.groupBy) state.setGroupBy(outerGroup);
+  }, [outerGroup]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the view's layout (Table / Board / Gallery / List), its board group, hide empty groups and the
+  // properties its cards show, kept in this browser per table
+  const keep = <T,>(k: string, start: T): [T, (v: T) => void] => {
+    const id = `fn-view:${viewId ?? "table"}:${k}`;
+    // seeded from the default so the server and the first browser render agree; the saved choice applies after mount
+    const [v, setV] = useState<T>(start);
+    useEffect(() => {
       try {
-        sessionStorage.setItem(viewKey, v);
+        const raw = localStorage.getItem(id);
+        if (raw != null) setV(JSON.parse(raw) as T);
       } catch {
-        /* full or private */
+        /* unreadable: keep the default */
       }
-    }
+    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [v, (n: T) => { setV(n); try { localStorage.setItem(id, JSON.stringify(n)); } catch { /* private mode */ } }];
   };
-  const asCards = !!catalogue && view === "catalogue";
-  const showTable = state.viewType === "table" && !asCards;
+  const canGroup = (c: ColumnDef) => c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type);
+  const [layoutRaw, setLayout] = keep<Layout>("layout", layouts?.[0] ?? "table");
+  const layout: Layout = layouts?.includes(layoutRaw) ? layoutRaw : layouts?.[0] ?? "table";
+  const isTable = layout === "table";
+  const firstGroup = columns.find((c) => canGroup(c) && (c.type === "select" || c.type === "status"))?.key ?? columns.find(canGroup)?.key ?? "";
+  const [boardRaw, setBoard] = keep<string>("board", firstGroup);
+  const boardKey = columns.some((c) => c.key === boardRaw && canGroup(c)) ? boardRaw : firstGroup;
+  const [hideEmpty, setHideEmpty] = keep<boolean>("hide-empty", false);
+  const titleColumn = columns.find((c) => c.key === titleKey) ?? columns.find((c) => c.type === "title") ?? columns[0];
+  const cardable = columns.filter((c) => c.type !== "actions" && c.key !== titleColumn?.key);
+  const [cardFields, setCardFields] = keep<string[]>("card", cards?.fields ?? cardable.filter((c) => !c.hidden).slice(0, 3).map((c) => c.key));
+  const cardShown = new Set(cardFields);
+  const LAYOUT_CHOICES: Record<Layout, { label: string; icon: LucideIcon }> = { table: { label: "Table", icon: Table2 }, board: { label: "Board", icon: KanbanSquare }, gallery: { label: "Gallery", icon: LayoutGrid }, list: { label: "List", icon: List } };
+  const viewParts = layouts
+    ? {
+        layout: { value: layout, options: layouts.map((l) => ({ value: l, ...LAYOUT_CHOICES[l] })), onChange: (v: string) => setLayout(v as Layout) },
+        group:
+          layout === "board"
+            ? { value: boardKey, options: columns.filter(canGroup).map((c) => ({ value: c.key, label: c.label })), onChange: (v: string | null) => v && setBoard(v), hideEmpty, onHideEmpty: setHideEmpty, always: true }
+            : undefined,
+        card: !isTable ? { items: cardable.map((c) => ({ key: c.key, label: c.label, on: cardShown.has(c.key) })), onToggle: (k: string) => setCardFields(cardShown.has(k) ? cardFields.filter((x) => x !== k) : [...cardFields, k]) } : undefined,
+      }
+    : view;
+
+  const scrollRef = useRef<HTMLDivElement>(null);
   const footerViewportRef = useRef<HTMLDivElement>(null);
 
   /** Keeps the totals row lined up with the columns above it. */
@@ -295,7 +338,7 @@ export function DataTable({
     return sum + getColWidth(col, state.columnWidths);
   }, showSelectionCol ? SELECTION_COL_WIDTH : 0);
 
-  // On a wide screen the room left over goes to the columns that grow, so their text is not cut
+  // on a wide screen the room left over goes to the columns that grow, so their text is not cut
   const [boxWidth, setBoxWidth] = useState(0);
   useEffect(() => {
     const el = scrollRef.current;
@@ -303,7 +346,7 @@ export function DataTable({
     const watch = new ResizeObserver(() => setBoxWidth(el.clientWidth));
     watch.observe(el);
     return () => watch.disconnect();
-  }, [state.viewType, asCards]);
+  }, [state.viewType]);
   const growing = state.orderedColumns.filter((c) => c.grow && state.columnWidths[c.key] == null);
   const extra = growing.length ? Math.max(0, Math.floor((boxWidth - fixedWidth) / growing.length)) : 0;
   const shownColumns = extra
@@ -411,19 +454,14 @@ export function DataTable({
     <div>
       {searchable && (
         <Toolbar
-          leading={
-            catalogue ? (
-              <>
-                <ViewTabs view={view} onView={setView} id={viewId ?? "table"} />
-                {leading}
-              </>
-            ) : (
-              leading
-            )
-          }
+          leading={leading}
+          beforeTools={beforeTools}
           hideSearch={hideSearch}
           search={state.search}
-          setSearch={state.setSearch}
+          setSearch={(q) => {
+            state.setSearch(q);
+            onSearchChange?.(q);
+          }}
           searchOpen={state.searchOpen}
           toggleSearchOpen={state.toggleSearchOpen}
           allColumns={columns}
@@ -431,26 +469,11 @@ export function DataTable({
           toggleColumn={state.toggleColumn}
           columnOrder={state.columnOrder}
           setColumnOrder={state.setColumnOrder}
-          hasSort={state.sort.length > 0}
+          hasSort={sortButton ? sortButton.active : state.sort.length > 0}
           hasFilters={filterButton ? filterButton.active : state.rules.length > 0}
-          onOpenSort={() => {
-            if (state.sort.length === 0) {
-              const first = columns.find(
-                (c) => c.sortable !== false && c.type !== "actions",
-              );
-              if (first) state.setSort([{ key: first.key, dir: "asc" }]);
-            }
-            askFor("sort");
-          }}
-          onOpenFilter={filterButton?.onClick ?? (() => {
-            if (state.rules.length === 0) {
-              const first = columns.find(
-                (c) => c.filterable !== false && c.type !== "actions",
-              );
-              if (first) return filterColumn(first.key);
-            }
-            askFor("filter");
-          })}
+          // the icons open (and close) an empty panel; nothing is sorted or filtered until the person adds it
+          onOpenSort={sortButton?.onClick ?? (() => askFor("sort", true))}
+          onOpenFilter={filterButton?.onClick ?? (() => askFor("filter", true))}
           onExportCsv={
             exportable
               ? () => {
@@ -460,8 +483,25 @@ export function DataTable({
                 }
               : undefined
           }
-          pageSize={rowsPerPage}
-          onPageSizeChange={paginated ? setRowsPerPage : undefined}
+          onExport={
+            exportable === false
+              ? undefined
+              : (fmt) => {
+                  const cols = state.orderedColumns.filter((c) => c.type !== "actions");
+                  const rows = tickedInView.length ? tickedInView : state.processedData;
+                  const name = typeof exportable === "string" ? exportable : (viewId ?? "export").replace(/^sh-/, "").split(":")[0]!;
+                  if (fmt === "xlsx") return downloadXlsx(rows, cols, name);
+                  if (fmt === "json") return downloadJson(rows, cols, name);
+                  if (fmt === "pdf") return printRows(rows, cols, name);
+                  if (fmt === "copy") return copyRows(rows, cols);
+                  return downloadCsv(rows, cols, name);
+                }
+          }
+          pageSize={paginated ? rowsPerPage : 0}
+          onPageSizeChange={isTable ? setRowsPerPage : undefined}
+          view={viewParts}
+          groupBy={state.groupBy}
+          setGroupBy={state.setGroupBy}
           selectedCount={bulkActions ? selectedInView : 0}
           onClearSelection={bulkActions ? () => state.clearSelection() : undefined}
           onBulkDelete={
@@ -510,49 +550,35 @@ export function DataTable({
       {/* Section J6 — Kanban / Calendar branches. Both consume the
           processedData (post-filter, post-sort) so search + filters apply
           identically across views. */}
-      {asCards && (
-        <div>
-          {loading ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="overflow-hidden rounded-xl border border-[var(--border)]">
-                  <Skeleton className="aspect-[4/3] w-full rounded-none" />
-                  <div className="space-y-2 p-3">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-1/2" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : state.processedData.length === 0 ? (
-            emptyState || (
-              <EmptyState
-                icon={<ClipboardList />}
-                title="No data"
-                description={state.search || state.hasActiveFilters ? "No items match your search or filters." : "There are no items to display."}
-              />
-            )
-          ) : (
-            <CatalogueGrid
-              // A new page or filter replays the entrance rather than leaving old cards in place.
-              key={`${state.page}-${state.processedData.length}`}
-              rows={state.paginatedData}
-              // All columns, not just the shown ones: hiding a column in the table must not blank the cards.
-              columns={columns}
-              def={catalogue!}
-              titleKey={titleKey}
-              rowId={rowId}
-              rowClassName={rowClassName}
-              onRowClick={clickable ? onRowClick : undefined}
-              selectedIds={bulkActions ? state.selectedIds : undefined}
-              onToggle={bulkActions ? state.toggleSelected : undefined}
-            />
-          )}
-        </div>
+      {/* Single scroll owner — only rendered for the table view. */}
+      {/* Board / Gallery / List draw the same rows (after search, filter and sort) */}
+      {!isTable && (
+        state.processedData.length === 0 ? (
+          emptyState || <EmptyState icon={<ClipboardList />} title="No data" description={state.search || state.hasActiveFilters ? "No items match your search or filters." : "There are no items to display."} />
+        ) : layout === "board" && boardKey ? (
+          <BoardView rows={state.processedData} columns={columns} titleCol={titleColumn} groupKey={boardKey} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} hideEmpty={hideEmpty} />
+        ) : layout === "list" ? (
+          <ListView rows={state.processedData} columns={columns} titleCol={titleColumn} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} />
+        ) : catalogue ? (
+          <CatalogueGrid
+            // a new filter replays the entrance rather than leaving old cards in place
+            key={state.processedData.length}
+            rows={state.processedData}
+            columns={columns}
+            def={catalogue}
+            titleKey={titleKey}
+            rowId={rowId}
+            rowClassName={rowClassName}
+            onRowClick={onRowClick ?? undefined}
+            selectedIds={bulkActions ? state.selectedIds : undefined}
+            onToggle={bulkActions ? state.toggleSelected : undefined}
+          />
+        ) : (
+          <GalleryView rows={state.processedData} columns={columns} titleCol={titleColumn} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} />
+        )
       )}
 
-      {/* Single scroll owner — only rendered for the table view. */}
-      {showTable && (
+      {state.viewType === "table" && isTable && (
       <div
         ref={scrollRef}
         onScroll={syncFooterScroll}
@@ -742,7 +768,7 @@ export function DataTable({
           makes a scroll container, which keeps a frozen first column
           working, and hides the second scrollbar that would otherwise
           appear under the first. */}
-      {showTable && hasFooter && (
+      {state.viewType === "table" && isTable && hasFooter && (
         <div
           ref={footerViewportRef}
           className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
@@ -791,13 +817,12 @@ export function DataTable({
 
       {/* The horizontal scrollbar, below the totals rather than cutting
           across the table above them. */}
-      {showTable && (
+      {state.viewType === "table" && isTable && (
         <ScrollRail targetRef={scrollRef} className="mt-1" />
       )}
 
       {/* Pagination — only shows in table view. */}
-      {/* Cards are never grouped, so they keep their pager when the table has a group set. */}
-      {state.viewType === "table" && (asCards ? paginated && state.processedData.length > 0 : showPagination) && (
+      {state.viewType === "table" && isTable && showPagination && (
         <PaginationControls
           page={state.page}
           totalPages={state.totalPages}

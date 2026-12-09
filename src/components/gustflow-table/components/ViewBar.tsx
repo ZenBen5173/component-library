@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
+import { Filter as FilterIcon } from "lucide-react";
 import {
   ArrowDownUp,
   ChevronDown,
-  Filter as FilterIcon,
   GripVertical,
   CopyPlus,
   Plus,
@@ -49,8 +49,13 @@ function Popover({
   openOnMount,
   openSignal,
   inline = false,
+  open: openOuter,
+  onOpenChange,
 }: {
-  /** Drawn in the page on its own line under the chips, so the table moves down instead of being covered. */
+  /** the bar decides which one panel is open (sort or filter, never both). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** part of the page, on its own line under the chips, so the table moves down instead of being covered. */
   inline?: boolean;
   chip: React.ReactNode;
   chipActive?: boolean;
@@ -64,7 +69,13 @@ function Popover({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(Boolean(openOnMount));
+  const [openOwn, setOpenOwn] = useState(Boolean(openOnMount));
+  const open = openOuter ?? openOwn;
+  const setOpen = (v: boolean | ((was: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(open) : v;
+    if (onOpenChange) onOpenChange(next);
+    else setOpenOwn(next);
+  };
   const [pos, setPos] = useState({ top: 0, left: 0 });
 
   // Reading the flag only at mount meant the toolbar icon worked once — the
@@ -189,6 +200,11 @@ const ROW_ACTION =
 const ADD_ROW =
   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-[var(--muted-foreground)] transition-colors hover:bg-[var(--card)] hover:text-[var(--foreground)]";
 
+/** Delete is the one that throws work away: red, so it is never clicked by accident */
+const DELETE_ROW =
+  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-red-600 transition-colors hover:bg-red-500/10 dark:text-red-400";
+const LINE = <div className="my-1 h-px bg-[var(--border)]" />;
+
 // --- Sort -----------------------------------------------------------------
 
 export function SortBar({
@@ -197,28 +213,35 @@ export function SortBar({
   setSort,
   openOnMount,
   openSignal,
+  open,
+  onOpenChange,
 }: {
   columns: ColumnDef[];
   sort: { key: string; dir: SortDir }[];
   setSort: (s: { key: string; dir: SortDir }[]) => void;
   openOnMount?: boolean;
   openSignal?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const sortable = columns.filter((c) => c.sortable !== false && c.type !== "actions");
   const first = sort[0] ? columns.find((c) => c.key === sort[0]!.key) : undefined;
 
   // No chip until there is something to say. Nothing applied means no bar
   // at all, which is the point of the bar.
-  if (sortable.length === 0 || sort.length === 0) return null;
+  if (sortable.length === 0 || (sort.length === 0 && !open)) return null;
 
-  const label = sort.length === 1 ? (first?.label ?? sort[0]!.key) : `${sort.length} sorts`;
+  const label = sort.length === 0 ? "Sort" : sort.length === 1 ? (first?.label ?? sort[0]!.key) : `${sort.length} sorts`;
 
   return (
     <Popover
+      inline
+      open={open}
+      onOpenChange={onOpenChange}
       width={360}
       openOnMount={openOnMount}
       openSignal={openSignal}
-      chipActive
+      chipActive={sort.length > 0}
       chip={
         <>
           <ArrowDownUp className="size-3.5" />
@@ -283,6 +306,7 @@ export function SortBar({
             </div>
           ))}
 
+          {sort.length > 0 && LINE}
           <button
             type="button"
             className={ADD_ROW}
@@ -296,22 +320,18 @@ export function SortBar({
             Add sort
           </button>
 
-          {sort.length > 0 && (
-            <>
-              <div className="my-1 h-px bg-[var(--border)]" />
-              <button
-                type="button"
-                className={ADD_ROW}
-                onClick={() => {
-                  setSort([]);
-                  close();
-                }}
-              >
-                <Trash2 className="size-3.5" />
-                Delete sort
-              </button>
-            </>
-          )}
+          {LINE}
+          <button
+            type="button"
+            className={DELETE_ROW}
+            onClick={() => {
+              setSort([]);
+              close();
+            }}
+          >
+            <Trash2 className="size-3.5" />
+            Delete sort
+          </button>
         </>
       )}
     </Popover>
@@ -332,7 +352,11 @@ export function FilterBar({
   setConjunction,
   openOnMount,
   openSignal,
+  open,
+  onOpenChange,
 }: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   columns: ColumnDef[];
   rules: FilterRule[];
   setRules: (r: FilterRule[]) => void;
@@ -342,7 +366,7 @@ export function FilterBar({
   openSignal?: number;
 }) {
   const filterable = columns.filter((c) => c.filterable !== false && c.type !== "actions");
-  if (filterable.length === 0 || rules.length === 0) return null;
+  if (filterable.length === 0 || (rules.length === 0 && !open)) return null;
 
   const newRule = (group?: FilterRule["group"]): FilterRule => {
     const column = filterable[0]!;
@@ -438,14 +462,16 @@ export function FilterBar({
   return (
     <Popover
       inline
+      open={open}
+      onOpenChange={onOpenChange}
       width={620}
       openOnMount={openOnMount}
       openSignal={openSignal}
-      chipActive
+      chipActive={rules.length > 0}
       chip={
         <>
-          <FilterIcon className="size-3.5" />
-          {`${rules.length} rule${rules.length === 1 ? "" : "s"}`}
+          <FilterIcon className="size-3" />
+          {rules.length ? `${rules.length} rule${rules.length === 1 ? "" : "s"}` : "Filter"}
           <ChevronDown className="size-3" />
         </>
       }
@@ -495,6 +521,7 @@ export function FilterBar({
             ),
           )}
 
+          {rules.length > 0 && LINE}
           <button type="button" className={ADD_ROW} onClick={() => setRules([...rules, newRule()])}>
             <Plus className="size-3.5" />
             Add filter rule
@@ -508,22 +535,18 @@ export function FilterBar({
             Add filter group
           </button>
 
-          {rules.length > 0 && (
-            <>
-              <div className="my-1 h-px bg-[var(--border)]" />
-              <button
-                type="button"
-                className={ADD_ROW}
-                onClick={() => {
-                  setRules([]);
-                  close();
-                }}
-              >
-                <Trash2 className="size-3.5" />
-                Delete filter
-              </button>
-            </>
-          )}
+          {LINE}
+          <button
+            type="button"
+            className={DELETE_ROW}
+            onClick={() => {
+              setRules([]);
+              close();
+            }}
+          >
+            <Trash2 className="size-3.5" />
+            Delete filter
+          </button>
         </>
       )}
     </Popover>
@@ -601,13 +624,19 @@ export function ViewBar({
   setConjunction: (c: FilterConjunction) => void;
   groupByColumn?: ColumnDef | null;
   clearGroupBy?: () => void;
-  openPanel?: { panel: "sort" | "filter"; n: number } | null;
+  openPanel?: { panel: "sort" | "filter"; n: number; toggle?: boolean } | null;
   /** Called by "+ Filter", so the new rule's pane opens with it. */
   onAskFilter?: () => void;
 }) {
   const filterable = columns.filter((c) => c.filterable !== false && c.type !== "actions");
-  const showBar = sort.length > 0 || rules.length > 0 || !!groupByColumn;
+  // one panel at a time: opening Sort closes Filter and the other way round
+  const [which, setWhich] = useState<"sort" | "filter" | null>(openPanel?.panel ?? null);
+  useEffect(() => {
+    if (openPanel) setWhich((w) => (openPanel.toggle && w === openPanel.panel ? null : openPanel.panel));
+  }, [openPanel?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showBar = sort.length > 0 || rules.length > 0 || !!groupByColumn || which !== null;
   if (!showBar) return null;
+  const pane = (p: "sort" | "filter") => ({ open: which === p, onOpenChange: (o: boolean) => setWhich(o ? p : which === p ? null : which) });
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -615,8 +644,7 @@ export function ViewBar({
         columns={columns}
         sort={sort}
         setSort={setSort}
-        openOnMount={openPanel?.panel === "sort"}
-        openSignal={openPanel?.n}
+        {...pane("sort")}
       />
       <FilterBar
         columns={columns}
@@ -624,8 +652,7 @@ export function ViewBar({
         setRules={setRules}
         conjunction={conjunction}
         setConjunction={setConjunction}
-        openOnMount={openPanel?.panel === "filter"}
-        openSignal={openPanel?.n}
+        {...pane("filter")}
       />
 
       {groupByColumn && clearGroupBy && (
@@ -641,29 +668,6 @@ export function ViewBar({
         </button>
       )}
 
-      {/* Plain text, not a chip: it is an invitation rather than a state. */}
-      {filterable.length > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            const column = filterable[0]!;
-            setRules([
-              ...rules,
-              {
-                id: nextRuleId(),
-                key: column.key,
-                op: operatorsFor(column.type)[0]!.value,
-                value: "",
-              },
-            ]);
-            onAskFilter?.();
-          }}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-[var(--muted-foreground)] transition-colors hover:bg-[var(--card)] hover:text-[var(--foreground)]"
-        >
-          <Plus className="size-3.5" />
-          Filter
-        </button>
-      )}
     </div>
   );
 }

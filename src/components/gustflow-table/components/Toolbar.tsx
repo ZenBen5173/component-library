@@ -170,6 +170,9 @@ export function Toolbar({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") toggleSearchOpen(); }}
+                // leaving an empty search box (a click anywhere else) folds it back to the icon;
+                // a click on the icon itself is left to the icon, or it would open again at once
+                onBlur={(e) => { if (!search.trim() && !e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)) toggleSearchOpen(); }}
                 placeholder="Search..."
                 initial={{ opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0, transition: { delay: 0.08, duration: 0.18 } }}

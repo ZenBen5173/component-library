@@ -97,7 +97,7 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   // box is a step for nothing.
   if ((column.type === "boolean" || column.type === "checkbox") && editable) {
     return (
-      <div onClick={(e) => e.stopPropagation()}>
+      <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
         {typeDef.renderEditCell(value, (v) => onEdit!(v), () => {}, column.options)}
       </div>
     );
@@ -133,6 +133,12 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
         <span className={isWrapped ? "" : "truncate"}>{content}</span>
       </div>
     );
+  }
+
+  // A tick sits in the middle of its column: on the left it reads as part of
+  // the next column's text, and the header's width puts it nowhere in particular.
+  if (column.type === "boolean" || column.type === "checkbox") {
+    return <div className="flex min-w-0 justify-center">{content}</div>;
   }
 
   return (

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "registry": "node scripts/build-registry.mjs",
+    "prebuild": "npm run registry",
     "build": "next build",
     "start": "next start -p 3333",
     "new": "node scripts/new-component.mjs",

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.png" alt="Component Library gallery" width="820">
+  <img src="assets/demo.gif" alt="Components from the library reacting to the cursor" width="720">
 </p>
 
 <h1 align="center">Component Library</h1>
@@ -12,7 +12,7 @@
   <a href="https://component-library-rho.vercel.app/"><strong>Browse the gallery »</strong></a>
   <br /><br />
   <a href="#whats-on-the-shelf">What's on the shelf</a> ·
-  <a href="#using-a-component">Using a component</a> ·
+  <a href="#install-a-component">Install one</a> ·
   <a href="#run-it-locally">Run it</a>
 </p>
 
@@ -40,12 +40,37 @@ so you see the real thing moving before you commit to it.
 
 `design` · `app` · `heroes` · `navigation` · `pages` · `sections` · `showcase` · `text` · `controls` · `media` · `effects`
 
-## Using a component
+## Install a component
 
-The gallery entry is the usage doc. To take one into your own project: copy the file(s) listed
-in its `@source`, install the packages in its `@deps`, and bring the shadcn tokens it uses
-(`bg-background`, `text-muted-foreground`, and friends). If it animates, wrap your app in a
-`MotionConfig` with `reducedMotion="user"`. Full guide in
+One command. It copies the files into your project and installs the packages they need:
+
+```bash
+npx shadcn@latest add https://component-library-rho.vercel.app/r/magnetic-button.json
+```
+
+Swap `magnetic-button` for any component's name. Every page in the
+[gallery](https://component-library-rho.vercel.app/) has its own command with a copy button.
+The full list is at [`/r/registry.json`](https://component-library-rho.vercel.app/r/registry.json).
+
+Then use it:
+
+```tsx
+import MagneticButton from "@/components/magnetic-button";
+
+export default function Page() {
+  return <MagneticButton>Get started</MagneticButton>;
+}
+```
+
+**Before you install:**
+
+- Your project needs [shadcn](https://ui.shadcn.com/docs/installation) set up. If it isn't, run
+  `npx shadcn@latest init --base radix` first.
+- Components are built on **Radix**. If your project uses shadcn's Base UI style, let the
+  command replace the shared `components/ui` files when it asks.
+- If it animates, wrap your app in a `MotionConfig` with `reducedMotion="user"`.
+
+Prefer to copy by hand? Each gallery page has the code and every file it uses. Full guide in
 [USING-THIS-LIBRARY.md](USING-THIS-LIBRARY.md).
 
 ## Tech stack

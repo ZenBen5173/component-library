@@ -57,3 +57,6 @@ src/registry/app/form-controls.tsx
 
 # Browser-automation artefacts, not part of the library.
 .playwright-mcp/
+
+# Built by `npm run registry` (runs before every build).
+public/r/

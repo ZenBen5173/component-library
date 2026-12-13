@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +15,8 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { getAllEntries, getEntry, getLinkedSources, getSource } from "@/lib/registry";
+
+const SITE = "https://component-library-rho.vercel.app";
 
 /**
  * Prerendered at build. `force-dynamic` here was for authoring — it re-read
@@ -38,6 +42,11 @@ export default async function ComponentPage({
 
   const source = await getSource(entry);
   const linked = await getLinkedSources(entry);
+  // Entries we may not redistribute have no registry file, so no install line.
+  const installable = existsSync(
+    path.join(process.cwd(), "public", "r", `${entry.slug}.json`),
+  );
+  const installCommand = `npx shadcn@latest add ${SITE}/r/${entry.slug}.json`;
 
   return (
     <div className="mx-auto max-w-6xl px-10 py-8">
@@ -80,6 +89,16 @@ export default async function ComponentPage({
           className="shrink-0 bg-g-surface"
         />
       </div>
+
+      {installable && (
+        <div className="group mt-5 flex max-w-3xl items-center gap-3 rounded-lg border border-g-line bg-g-surface py-1.5 pl-3.5 pr-1.5 transition-colors hover:border-g-brand/40">
+          <span className="select-none font-mono text-[11px] text-g-brand">$</span>
+          <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-g-dim transition-colors group-hover:text-g-ink">
+            {installCommand}
+          </code>
+          <CopyButton value={installCommand} label="Copy install" className="shrink-0" />
+        </div>
+      )}
 
       {(entry.tags.length > 0 || entry.deps.length > 0) && (
         <div className="mt-5 flex flex-wrap items-center gap-1.5">

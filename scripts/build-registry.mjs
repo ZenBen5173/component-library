@@ -135,6 +135,12 @@ for (const entry of entries) {
     description,
     categories: [category],
     dependencies: [...deps].sort().map((d) => (knownDeps[d] ? `${d}@${knownDeps[d]}` : d)),
+    // Untyped packages need their @types too, or the user's typecheck fails.
+    devDependencies: [...deps]
+      .map((d) => `@types/${d.replace(/^@([^/]+)\//, "$1__")}`)
+      .filter((t) => knownDeps[t])
+      .sort()
+      .map((t) => `${t}@${knownDeps[t]}`),
     registryDependencies: [...registryDeps],
     files: [...files].map(([p, target]) => ({
       path: p,

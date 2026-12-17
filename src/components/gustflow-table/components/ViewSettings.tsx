@@ -4,12 +4,12 @@
  * one "view settings" icon, like Notion's database menu. Everything that changes how the list is laid out
  * (not what is in it: search, filter and sort keep their own icons) sits here, page by page:
  *   Layout (Table / Board) · Properties (show / hide) · Group by (+ hide empty groups) · Card shows (board) ·
- *   Rows per page (table) · Export (Excel, CSV, PDF, copy, JSON).
+ *   Rows per page (table) · Export (Excel, CSV, PDF, copy, JSON) · Import (a file, or rows pasted from a spreadsheet).
  * Each section only shows when the page hands it in, so the same menu fits the table on its own and a page's board.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronLeft, ChevronRight, Download, LayoutGrid, LayoutList, Rows3, Eye, EyeOff, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ClipboardPaste, Download, FileUp, Upload, LayoutGrid, LayoutList, Rows3, Eye, EyeOff, type LucideIcon } from "lucide-react";
 import { Settings as Settings2 } from "lucide-react";
 import { Rows3 as RowsIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -26,8 +26,10 @@ export type ViewSettingsProps = {
   rows?: { value: number; options: number[]; onChange: (n: number) => void };
   /** download / copy the rows (all of them after search and filter, or the ticked ones) */
   exports?: { key: string; label: string; hint: string; icon: LucideIcon; run: () => void | Promise<void> }[];
+  /** add rows from a file or a paste; resolves to how many were added */
+  imports?: { run: (src: File | string) => Promise<number> };
 };
-type Page = "main" | "layout" | "properties" | "group" | "card" | "rows" | "export";
+type Page = "main" | "layout" | "properties" | "group" | "card" | "rows" | "export" | "import";
 
 const ROW = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent";
 
@@ -35,6 +37,21 @@ export function ViewSettings(p: ViewSettingsProps) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("main");
   const [done, setDone] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const runImport = async (src: File | string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const n = await p.imports!.run(src);
+      setMsg({ ok: true, text: `Added ${n} row${n === 1 ? "" : "s"}` });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Could not read that" });
+    } finally {
+      setBusy(false);
+    }
+  };
   const go = (to: Page) => setPage(to);
   const shown = (t: Toggle[]) => t.filter((x) => x.on).length;
   const label = (o: Choice[], v: string | null) => o.find((x) => x.value === v)?.label;
@@ -93,6 +110,12 @@ export function ViewSettings(p: ViewSettingsProps) {
           <>
             <div className="my-1 border-t border-border" />
             <Nav to="export" name="Export" icon={Download} />
+            {p.imports ? <Nav to="import" name="Import" icon={Upload} /> : null}
+          </>
+        ) : p.imports ? (
+          <>
+            <div className="my-1 border-t border-border" />
+            <Nav to="import" name="Import" icon={Upload} />
           </>
         ) : null}
       </>
@@ -175,6 +198,61 @@ export function ViewSettings(p: ViewSettingsProps) {
         ))}
       </>
     ) : null,
+    import: p.imports ? (
+      <>
+        <Head title="Import" />
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".xlsx,.csv,.tsv,.txt,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void runImport(f);
+          }}
+        />
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={cn(ROW, "group/row disabled:opacity-50")}>
+          <FileUp className="size-4 text-muted-foreground transition-transform group-hover/row:-translate-y-px" />
+          <span className="flex-1">File</span>
+          <span className="text-xs text-muted-foreground">.xlsx .csv .json</span>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            try {
+              const t = await navigator.clipboard.readText();
+              if (!t.trim()) return setMsg({ ok: false, text: "Clipboard is empty" });
+              void runImport(t);
+            } catch {
+              setMsg({ ok: false, text: "Allow clipboard access to paste" });
+            }
+          }}
+          className={cn(ROW, "group/row disabled:opacity-50")}
+        >
+          <ClipboardPaste className="size-4 text-muted-foreground transition-transform group-hover/row:-translate-y-px" />
+          <span className="flex-1">Paste rows</span>
+          <span className="text-xs text-muted-foreground">from Excel</span>
+        </button>
+        <AnimatePresence mode="wait">
+          {busy || msg ? (
+            <motion.p
+              key={busy ? "busy" : msg!.text}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={tween("fast")}
+              className={cn("flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs", busy ? "text-muted-foreground" : msg!.ok ? "text-primary" : "text-destructive")}
+            >
+              {!busy && msg!.ok ? <Check className="size-3.5" /> : null}
+              {busy ? "Reading…" : msg!.text}
+            </motion.p>
+          ) : null}
+        </AnimatePresence>
+        <p className="px-2 pb-1 pt-1 text-xs text-muted-foreground">First row = column names</p>
+      </>
+    ) : null,
   };
 
   return (
@@ -182,7 +260,10 @@ export function ViewSettings(p: ViewSettingsProps) {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setPage("main");
+        if (!o) {
+          setPage("main");
+          setMsg(null);
+        }
       }}
     >
       <PopoverTrigger asChild>

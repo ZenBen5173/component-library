@@ -306,6 +306,12 @@ export interface DataTableProps {
    */
   exportable?: boolean | string;
   /**
+   * View settings → Import, under Export. Called with the rows read from an Excel / CSV / JSON file or a paste from
+   * a spreadsheet, keyed on this table's column keys (the header row is matched to column labels or keys). Add them
+   * to your data; when it is not set, Import does not show.
+   */
+  onImport?: (rows: Record<string, unknown>[]) => void | Promise<void>;
+  /**
    * Section J7 — bulk actions. When set, an extra checkbox column is
    * added at the leftmost position. Selecting rows reveals a toolbar
    * action menu. v1 supports bulk-delete; bulk-edit can be added by

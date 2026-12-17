@@ -37,6 +37,8 @@ interface ToolbarProps {
   onExportCsv?: () => void;
   /** View settings → Export, in the format picked */
   onExport?: (format: "xlsx" | "csv" | "pdf" | "copy" | "json") => void | Promise<void>;
+  /** View settings → Import (under Export): a file or pasted rows; resolves to how many rows were added */
+  onImport?: (src: File | string) => Promise<number>;
   /** Start (and open) a sort or a filter from nothing. */
   onOpenSort?: () => void;
   onOpenFilter?: () => void;
@@ -70,6 +72,7 @@ export function Toolbar({
   setColumnOrder,
   onExportCsv,
   onExport,
+  onImport,
   onOpenSort,
   onOpenFilter,
   hasSort,
@@ -257,6 +260,7 @@ export function Toolbar({
                 ]
               : undefined
           }
+          imports={onImport ? { run: onImport } : undefined}
         />
       </div>
     </div>

@@ -19,6 +19,7 @@ import { ColumnHeaderRow } from "./components/ColumnHeader";
 import { CellRenderer } from "./components/CellRenderer";
 import { COLUMN_TYPE_REGISTRY } from "./columnTypes";
 import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
+import { readImport } from "./importRows";
 import { FooterCell } from "./components/FooterCell";
 
 const ROW_HEIGHT = 44;
@@ -161,6 +162,7 @@ export function DataTable({
   paginated: pagedByDefault = true,
   frozenFirstColumn = false,
   exportable,
+  onImport,
   bulkActions,
   pageSize = TABLE_PAGE_SIZE,
   view,
@@ -496,6 +498,15 @@ export function DataTable({
                   if (fmt === "copy") return copyRows(rows, cols);
                   return downloadCsv(rows, cols, name);
                 }
+          }
+          onImport={
+            onImport
+              ? async (src) => {
+                  const { rows } = await readImport(src, columns);
+                  await onImport(rows);
+                  return rows.length;
+                }
+              : undefined
           }
           pageSize={paginated ? rowsPerPage : 0}
           onPageSizeChange={isTable ? setRowsPerPage : undefined}

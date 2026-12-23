@@ -121,7 +121,11 @@ export function CellRenderer({
           type="button"
           className="max-w-full truncate rounded-sm text-left align-bottom font-medium text-[var(--foreground)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
         >
-          {s || <span className="text-[var(--muted-foreground)]">—</span>}
+          {/* A screen's own drawing of the title, such as a photo beside a name, stays inside the
+              button, so the row still opens from the keyboard. */}
+          {column.renderCell
+            ? column.renderCell(value, row)
+            : s || <span className="text-[var(--muted-foreground)]">—</span>}
         </button>
       </div>
     );

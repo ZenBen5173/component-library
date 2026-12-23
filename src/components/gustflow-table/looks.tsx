@@ -139,7 +139,7 @@ export function drawAs(column: ColumnDef, value: unknown, currency?: string): Re
         <span className="flex items-center gap-2">
           <span aria-hidden className="h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-muted">
             <span
-              className="block h-full rounded-full bg-primary"
+              className="block h-full rounded-full bg-gold-solid"
               style={{ width: `${part * 100}%` }}
             />
           </span>

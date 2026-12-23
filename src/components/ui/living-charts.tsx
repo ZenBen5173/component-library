@@ -84,7 +84,7 @@ export function SweepSparkline({
     <svg viewBox={`0 0 ${w} ${h}`} className={cn("overflow-visible", className)}>
       {defs}
       <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5}
-        strokeLinecap="round" strokeLinejoin="round" opacity={0.35} />
+        strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
       <g mask={mask}>
         <path d={d} fill="none" stroke="currentColor" strokeWidth={1.9}
           strokeLinecap="round" strokeLinejoin="round" />

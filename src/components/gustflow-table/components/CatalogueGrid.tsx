@@ -13,7 +13,7 @@ import { ShowMore } from "./Views";
 type Row = Record<string, unknown>;
 export type CatalogueView = "catalogue" | "table";
 
-/** Catalogue / Table, drawn at the left of the toolbar; the underline slides between them. */
+/** Catalogue / Table, drawn at the left of the toolbar; the open one has the grey highlight and a gold icon. */
 export function ViewTabs({
   view,
   onView,
@@ -43,20 +43,18 @@ export function ViewTabs({
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2 py-1.5 transition-colors duration-200 group-hover:bg-muted/60 group-focus-visible:ring-2 group-focus-visible:ring-ring",
                 on
-                  ? "font-medium text-foreground"
+                  ? "bg-accent font-medium text-foreground"
                   : "text-muted-foreground group-hover:text-foreground",
               )}
             >
-              <Icon className="size-4 transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110" />
+              <Icon
+                className={cn(
+                  "size-4 transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110",
+                  on && "text-gold",
+                )}
+              />
               {label}
             </span>
-            {on ? (
-              <motion.span
-                layoutId={`catalogue-tab-${id}`}
-                transition={SPRING.default}
-                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-foreground"
-              />
-            ) : null}
           </button>
         );
       })}

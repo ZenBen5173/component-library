@@ -119,7 +119,7 @@ const Cells = memo(function Cells(p: CellsProps) {
         aria-colindex={index + 1}
         data-col={index}
         // Hidden overflow keeps a wide value, such as a file chip, out of its neighbour.
-        className="shrink-0 overflow-hidden border-r border-[var(--border)] px-3 py-2.5 text-[var(--foreground)] last:border-r-0"
+        className="shrink-0 overflow-hidden border-r border-[var(--border)] px-3 py-2.5 text-[var(--foreground)] last:grow last:border-r-0"
         style={p.frozen && index === 0 ? { ...widthStyle(index), ...FROZEN } : widthStyle(index)}
       >
         <CellRenderer

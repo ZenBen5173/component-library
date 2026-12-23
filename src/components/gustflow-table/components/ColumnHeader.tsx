@@ -421,7 +421,7 @@ function SortableColumnHeader({
       // move is not an interaction anyone can perform on purpose.
       onMouseEnter={() => iconRef.current?.startAnimation()}
       onMouseLeave={() => iconRef.current?.stopAnimation()}
-      className="relative shrink-0 border-r border-[var(--border)] bg-muted px-3 py-2.5 text-left last:border-r-0"
+      className="relative shrink-0 border-r border-[var(--border)] bg-muted px-3 py-2.5 text-left last:grow last:border-r-0"
       data-col={index}
       data-col-key={col.key}
       role="columnheader"
@@ -442,7 +442,7 @@ function SortableColumnHeader({
               else openColumnConfig(col.key);
             }}
             className={cn(
-              "inline-flex min-h-6 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
+              "inline-flex min-h-6 min-w-0 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
               "cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
               hasFilter && "text-primary",
             )}
@@ -453,7 +453,7 @@ function SortableColumnHeader({
               aria-hidden
               title={`Type: ${columnTypeName(col)}`}
               data-icon={columnIconName(col)}
-              className="inline-flex"
+              className="inline-flex shrink-0"
             >
               <AnimatedLucide
                 ref={iconRef}
@@ -463,7 +463,8 @@ function SortableColumnHeader({
                 className="opacity-70"
               />
             </span>
-            {col.label}
+            {/* In a column made narrow the name is cut, so it never pushes the table wider. */}
+            <span className="truncate">{col.label}</span>
             {filterCount > 1 && (
               <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">
                 {filterCount}
@@ -483,7 +484,8 @@ function SortableColumnHeader({
           onMouseDown={(e) => {
             e.preventDefault();
             const startX = e.clientX;
-            const startW = width;
+            // The last column can be wider on screen than the width it was given.
+            const startW = headerRef.current?.offsetWidth ?? width;
             function onMove(ev: MouseEvent) {
               onResize(index, startW + ev.clientX - startX, false);
             }

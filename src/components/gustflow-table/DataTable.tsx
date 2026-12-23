@@ -19,7 +19,7 @@ import { sameColumns, useDataTable, useSteady, useSteadyCallback } from "./useDa
 import { useViews, viewLink } from "./useViews";
 import { useLooks } from "./useLooks";
 import { Currency } from "./looks";
-import { fullOrder, ownView } from "./view";
+import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
 import type { Row } from "./rows";
 import { BoardView, GalleryView, ListView } from "./components/Views";
 import { CatalogueGrid } from "./components/CatalogueGrid";
@@ -53,7 +53,11 @@ const canGroup = (c: ColumnDef) =>
 const widthOf = (col: ColumnDef, chosen: Record<string, number>) =>
   Math.max(
     MIN_WIDTH,
-    chosen[col.key] ?? col.width ?? (col.type === "actions" ? ACTIONS_WIDTH : DEFAULT_WIDTH),
+    chosen[col.key] ??
+      Math.max(
+        col.width ?? (col.type === "actions" ? ACTIONS_WIDTH : DEFAULT_WIDTH),
+        headingWidth(col),
+      ),
   );
 
 /** Says, read only, what the shared view does, so a hidden filter is never a secret . */
@@ -325,7 +329,8 @@ export function DataTable({
   const footerRef = useRef<HTMLDivElement>(null);
   const shownColumns = state.shownColumns;
   const ticking = bulkActions ? TICK_WIDTH : 0;
-  // On a wide screen the room left over goes to the columns that grow, so their text is not cut.
+  // Columns that grow take the room left over, or give up a little when that saves a scrollbar. The
+  // last cell of a row takes what still remains (`last:grow`), so a row always reaches the edge.
   const [boxWidth, setBoxWidth] = useState(0);
   useEffect(() => {
     const el = scrollRef.current;
@@ -336,15 +341,14 @@ export function DataTable({
   }, [isTable]);
   const { widths, total } = useMemo(() => {
     const fixed = shownColumns.map((c) => widthOf(c, view.widths));
-    const sum = fixed.reduce((a, b) => a + b, ticking);
-    const growing = shownColumns.filter((c) => c.grow && view.widths[c.key] == null).length;
-    const extra = growing ? Math.max(0, Math.floor((boxWidth - sum) / growing)) : 0;
-    return {
-      widths: fixed.map((w, i) =>
-        shownColumns[i]!.grow && view.widths[shownColumns[i]!.key] == null ? w + extra : w,
+    return fitWidths(
+      fixed,
+      shownColumns.map((c, i) =>
+        c.grow && view.widths[c.key] == null ? Math.max(headingWidth(c), fixed[i]! * 0.75) : null,
       ),
-      total: sum + extra * growing,
-    };
+      boxWidth,
+      ticking,
+    );
   }, [shownColumns, view.widths, boxWidth, ticking]);
   const widthVars = useMemo(
     () =>
@@ -678,7 +682,7 @@ export function DataTable({
                         <div
                           key={col.key}
                           role="cell"
-                          className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0"
+                          className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:grow last:border-r-0"
                           style={widthStyle(index)}
                         >
                           <Skeleton className="h-4 w-3/4" />
@@ -730,7 +734,7 @@ export function DataTable({
                     <div
                       key={col.key}
                       data-col={index}
-                      className="shrink-0 border-r border-[var(--border)] px-3 py-2 text-[var(--foreground)] last:border-r-0"
+                      className="shrink-0 border-r border-[var(--border)] px-3 py-2 text-[var(--foreground)] last:grow last:border-r-0"
                       style={{
                         ...widthStyle(index),
                         ...(frozen && index === 0 ? { ...FROZEN, background: "var(--card)" } : {}),

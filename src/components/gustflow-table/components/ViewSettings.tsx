@@ -4,14 +4,27 @@
  * one "view settings" icon, like Notion's database menu. Everything that changes how the list is laid out
  * (not what is in it: search, filter and sort keep their own icons) sits here, page by page:
  *   Layout (Table / Board) · Properties (show / hide) · Group by (+ hide empty groups) · Card shows (board) ·
- *   Rows per page (table) · Export (Excel, CSV, PDF, copy, JSON) · Import (a file, or rows pasted from a spreadsheet).
+ *   Export (Excel, CSV, PDF, copy, JSON) · Import (a file, or rows pasted from a spreadsheet).
  * Each section only shows when the page hands it in, so the same menu fits the table on its own and a page's board.
  */
 import { useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronLeft, ChevronRight, ClipboardPaste, Download, FileUp, Upload, LayoutGrid, LayoutList, Rows3, Eye, EyeOff, type LucideIcon } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardPaste,
+  Download,
+  FileUp,
+  Upload,
+  LayoutGrid,
+  LayoutList,
+  Rows3,
+  Eye,
+  EyeOff,
+  type LucideIcon,
+} from "lucide-react";
 import { Settings as Settings2 } from "lucide-react";
-import { Rows3 as RowsIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -21,17 +34,30 @@ export type Toggle = { key: string; label: string; on: boolean };
 export type ViewSettingsProps = {
   layout?: { value: string; options: Choice[]; onChange: (v: string) => void };
   properties?: { items: Toggle[]; onToggle: (key: string) => void };
-  group?: { value: string | null; options: Choice[]; onChange: (v: string | null) => void; hideEmpty?: boolean; onHideEmpty?: (on: boolean) => void; /** a board always groups */ always?: boolean };
+  group?: {
+    value: string | null;
+    options: Choice[];
+    onChange: (v: string | null) => void;
+    hideEmpty?: boolean;
+    onHideEmpty?: (on: boolean) => void;
+    /** a board always groups */ always?: boolean;
+  };
   card?: { items: Toggle[]; onToggle: (key: string) => void };
-  rows?: { value: number; options: number[]; onChange: (n: number) => void };
   /** download / copy the rows (all of them after search and filter, or the ticked ones) */
-  exports?: { key: string; label: string; hint: string; icon: LucideIcon; run: () => void | Promise<void> }[];
+  exports?: {
+    key: string;
+    label: string;
+    hint: string;
+    icon: LucideIcon;
+    run: () => void | Promise<void>;
+  }[];
   /** add rows from a file or a paste; resolves to how many were added */
   imports?: { run: (src: File | string) => Promise<number> };
 };
-type Page = "main" | "layout" | "properties" | "group" | "card" | "rows" | "export" | "import";
+type Page = "main" | "layout" | "properties" | "group" | "card" | "export" | "import";
 
-const ROW = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent";
+const ROW =
+  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent";
 
 export function ViewSettings(p: ViewSettingsProps) {
   const [open, setOpen] = useState(false);
@@ -57,7 +83,17 @@ export function ViewSettings(p: ViewSettingsProps) {
   const label = (o: Choice[], v: string | null) => o.find((x) => x.value === v)?.label;
 
   // one row on the first page: name, what it is set to, an arrow into its own page
-  const Nav = ({ to, name, now, icon: Icon }: { to: Page; name: string; now?: string; icon: LucideIcon }) => (
+  const Nav = ({
+    to,
+    name,
+    now,
+    icon: Icon,
+  }: {
+    to: Page;
+    name: string;
+    now?: string;
+    icon: LucideIcon;
+  }) => (
     <button type="button" onClick={() => go(to)} className={cn(ROW, "group/row")}>
       <Icon className="size-4 text-muted-foreground transition-[color,transform] duration-200 group-hover/row:scale-110 group-hover/row:text-foreground" />
       <span className="flex-1">{name}</span>
@@ -66,30 +102,75 @@ export function ViewSettings(p: ViewSettingsProps) {
     </button>
   );
   const Head = ({ title }: { title: string }) => (
-    <button type="button" onClick={() => go("main")} className="mb-1 flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent">
+    <button
+      type="button"
+      onClick={() => go("main")}
+      className="mb-1 flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent"
+    >
       <ChevronLeft className="size-4 text-muted-foreground" />
       {title}
     </button>
   );
-  const Pick = ({ on, icon: Icon, children, onClick }: { on: boolean; icon?: LucideIcon; children: ReactNode; onClick: () => void }) => (
+  const Pick = ({
+    on,
+    icon: Icon,
+    children,
+    onClick,
+  }: {
+    on: boolean;
+    icon?: LucideIcon;
+    children: ReactNode;
+    onClick: () => void;
+  }) => (
     <button type="button" onClick={onClick} className={ROW}>
       {Icon ? <Icon className="size-4 text-muted-foreground" /> : null}
       <span className="flex-1">{children}</span>
       {on ? <Check className="size-4 text-primary" /> : null}
     </button>
   );
-  const Switch = ({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: ReactNode }) => (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className={ROW}>
+  const Switch = ({
+    on,
+    onChange,
+    children,
+  }: {
+    on: boolean;
+    onChange: (on: boolean) => void;
+    children: ReactNode;
+  }) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={ROW}
+    >
       <span className="flex-1">{children}</span>
-      <span className={cn("relative h-4 w-7 rounded-full transition-colors", on ? "bg-primary" : "bg-muted-foreground/30")}>
-        <motion.span layout transition={tween("fast")} className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow", on ? "right-0.5" : "left-0.5")} />
+      <span
+        className={cn(
+          "relative h-4 w-7 rounded-full transition-colors",
+          on ? "bg-primary" : "bg-muted-foreground/30",
+        )}
+      >
+        <motion.span
+          layout
+          transition={tween("fast")}
+          className={cn(
+            "absolute top-0.5 size-3 rounded-full bg-white shadow",
+            on ? "right-0.5" : "left-0.5",
+          )}
+        />
       </span>
     </button>
   );
   const Eyes = ({ items, onToggle }: { items: Toggle[]; onToggle: (k: string) => void }) => (
     <div className="max-h-72 overflow-y-auto">
       {items.map((x) => (
-        <button key={x.key} type="button" onClick={() => onToggle(x.key)} className={cn(ROW, !x.on && "text-muted-foreground")}>
+        <button
+          key={x.key}
+          type="button"
+          onClick={() => onToggle(x.key)}
+          className={cn(ROW, !x.on && "text-muted-foreground")}
+        >
           <span className="flex-1 truncate">{x.label}</span>
           {x.on ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </button>
@@ -101,11 +182,38 @@ export function ViewSettings(p: ViewSettingsProps) {
     main: (
       <>
         <p className="px-2 pb-1 pt-1 text-xs font-medium text-muted-foreground">View settings</p>
-        {p.layout ? <Nav to="layout" name="Layout" icon={p.layout.options.find((o) => o.value === p.layout!.value)?.icon ?? LayoutGrid} now={label(p.layout.options, p.layout.value)} /> : null}
-        {p.properties ? <Nav to="properties" name="Properties" icon={Eye} now={`${shown(p.properties.items)} shown`} /> : null}
-        {p.group ? <Nav to="group" name="Group" icon={Rows3} now={label(p.group.options, p.group.value) ?? "None"} /> : null}
-        {p.card ? <Nav to="card" name="Card shows" icon={LayoutList} now={`${shown(p.card.items)} fields`} /> : null}
-        {p.rows ? <Nav to="rows" name="Rows per page" icon={RowsIcon as unknown as LucideIcon} now={p.rows.value ? String(p.rows.value) : "All"} /> : null}
+        {p.layout ? (
+          <Nav
+            to="layout"
+            name="Layout"
+            icon={p.layout.options.find((o) => o.value === p.layout!.value)?.icon ?? LayoutGrid}
+            now={label(p.layout.options, p.layout.value)}
+          />
+        ) : null}
+        {p.properties ? (
+          <Nav
+            to="properties"
+            name="Properties"
+            icon={Eye}
+            now={`${shown(p.properties.items)} shown`}
+          />
+        ) : null}
+        {p.group ? (
+          <Nav
+            to="group"
+            name="Group"
+            icon={Rows3}
+            now={label(p.group.options, p.group.value) ?? "None"}
+          />
+        ) : null}
+        {p.card ? (
+          <Nav
+            to="card"
+            name="Card shows"
+            icon={LayoutList}
+            now={`${shown(p.card.items)} fields`}
+          />
+        ) : null}
         {p.exports?.length ? (
           <>
             <div className="my-1 border-t border-border" />
@@ -124,7 +232,12 @@ export function ViewSettings(p: ViewSettingsProps) {
       <>
         <Head title="Layout" />
         {p.layout.options.map((o) => (
-          <Pick key={o.value} on={o.value === p.layout!.value} icon={o.icon} onClick={() => p.layout!.onChange(o.value)}>
+          <Pick
+            key={o.value}
+            on={o.value === p.layout!.value}
+            icon={o.icon}
+            onClick={() => p.layout!.onChange(o.value)}
+          >
             {o.label}
           </Pick>
         ))}
@@ -140,7 +253,12 @@ export function ViewSettings(p: ViewSettingsProps) {
       <>
         <Head title="Group by" />
         {p.group.options.map((o) => (
-          <Pick key={o.value} on={o.value === p.group!.value} icon={o.icon} onClick={() => p.group!.onChange(o.value)}>
+          <Pick
+            key={o.value}
+            on={o.value === p.group!.value}
+            icon={o.icon}
+            onClick={() => p.group!.onChange(o.value)}
+          >
             {o.label}
           </Pick>
         ))}
@@ -165,16 +283,6 @@ export function ViewSettings(p: ViewSettingsProps) {
         <Eyes {...p.card} />
       </>
     ) : null,
-    rows: p.rows ? (
-      <>
-        <Head title="Rows per page" />
-        {p.rows.options.map((n) => (
-          <Pick key={n} on={n === p.rows!.value} onClick={() => p.rows!.onChange(n)}>
-            <span className="tabular-nums">{n || "All"}</span>
-          </Pick>
-        ))}
-      </>
-    ) : null,
     export: p.exports ? (
       <>
         <Head title="Export" />
@@ -193,7 +301,11 @@ export function ViewSettings(p: ViewSettingsProps) {
           >
             <x.icon className="size-4 text-muted-foreground transition-transform group-hover/row:-translate-y-px" />
             <span className="flex-1">{done === x.key ? "Copied" : x.label}</span>
-            {done === x.key ? <Check className="size-4 text-primary" /> : <span className="text-xs text-muted-foreground">{x.hint}</span>}
+            {done === x.key ? (
+              <Check className="size-4 text-primary" />
+            ) : (
+              <span className="text-xs text-muted-foreground">{x.hint}</span>
+            )}
           </button>
         ))}
       </>
@@ -212,7 +324,12 @@ export function ViewSettings(p: ViewSettingsProps) {
             if (f) void runImport(f);
           }}
         />
-        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className={cn(ROW, "group/row disabled:opacity-50")}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+          className={cn(ROW, "group/row disabled:opacity-50")}
+        >
           <FileUp className="size-4 text-muted-foreground transition-transform group-hover/row:-translate-y-px" />
           <span className="flex-1">File</span>
           <span className="text-xs text-muted-foreground">.xlsx .csv .json</span>
@@ -243,7 +360,10 @@ export function ViewSettings(p: ViewSettingsProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={tween("fast")}
-              className={cn("flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs", busy ? "text-muted-foreground" : msg!.ok ? "text-primary" : "text-destructive")}
+              className={cn(
+                "flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs",
+                busy ? "text-muted-foreground" : msg!.ok ? "text-primary" : "text-destructive",
+              )}
             >
               {!busy && msg!.ok ? <Check className="size-3.5" /> : null}
               {busy ? "Reading…" : msg!.text}
@@ -255,6 +375,8 @@ export function ViewSettings(p: ViewSettingsProps) {
     ) : null,
   };
 
+  if (!p.layout && !p.properties && !p.group && !p.card && !p.exports?.length && !p.imports)
+    return null;
   return (
     <Popover
       open={open}
@@ -271,14 +393,25 @@ export function ViewSettings(p: ViewSettingsProps) {
           type="button"
           title="View settings"
           aria-label="View settings"
-          className={cn("group/vs grid size-8 shrink-0 place-items-center rounded-md leading-none transition-colors [&>*]:block", open ? "bg-primary/10 text-primary" : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]")}
+          className={cn(
+            "group/vs grid size-8 shrink-0 place-items-center rounded-md leading-none transition-colors [&>*]:block",
+            open
+              ? "bg-primary/10 text-primary"
+              : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
+          )}
         >
           <Settings2 className="h-4 w-4 transition-transform duration-300 group-hover/vs:rotate-45" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 overflow-hidden p-1">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={page} initial={{ opacity: 0, x: page === "main" ? -8 : 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: page === "main" ? 8 : -8 }} transition={tween("fast")}>
+          <motion.div
+            key={page}
+            initial={{ opacity: 0, x: page === "main" ? -8 : 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: page === "main" ? 8 : -8 }}
+            transition={tween("fast")}
+          >
             {body[page]}
           </motion.div>
         </AnimatePresence>

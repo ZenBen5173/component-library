@@ -8,12 +8,21 @@ import { SPRING, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { CatalogueChip, CatalogueDef, ColumnDef } from "../types";
 import { CellRenderer } from "./CellRenderer";
+import { ShowMore } from "./Views";
 
 type Row = Record<string, unknown>;
 export type CatalogueView = "catalogue" | "table";
 
 /** Catalogue / Table, drawn at the left of the toolbar; the underline slides between them. */
-export function ViewTabs({ view, onView, id }: { view: CatalogueView; onView: (v: CatalogueView) => void; id: string }) {
+export function ViewTabs({
+  view,
+  onView,
+  id,
+}: {
+  view: CatalogueView;
+  onView: (v: CatalogueView) => void;
+  id: string;
+}) {
   const tabs = [
     { id: "catalogue" as const, label: "Catalogue", Icon: LayoutGrid },
     { id: "table" as const, label: "Table", Icon: Table2 },
@@ -33,14 +42,20 @@ export function ViewTabs({ view, onView, id }: { view: CatalogueView; onView: (v
             <span
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2 py-1.5 transition-colors duration-200 group-hover:bg-muted/60 group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                on ? "font-medium text-foreground" : "text-muted-foreground group-hover:text-foreground",
+                on
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground group-hover:text-foreground",
               )}
             >
               <Icon className="size-4 transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110" />
               {label}
             </span>
             {on ? (
-              <motion.span layoutId={`catalogue-tab-${id}`} transition={SPRING.default} className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-foreground" />
+              <motion.span
+                layoutId={`catalogue-tab-${id}`}
+                transition={SPRING.default}
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-foreground"
+              />
             ) : null}
           </button>
         );
@@ -67,7 +82,11 @@ function Chips({ chips }: { chips: CatalogueChip[] }) {
           animate={{ opacity: 1, x: 0 }}
           transition={{ ...tween("fast"), delay: 0.12 + i * 0.05 }}
           title={c.title}
-          className={cn("inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 text-xs tabular-nums", TONE[c.tone ?? "neutral"], c.title && "cursor-help")}
+          className={cn(
+            "inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 text-xs tabular-nums",
+            TONE[c.tone ?? "neutral"],
+            c.title && "cursor-help",
+          )}
         >
           {c.label}
         </motion.span>
@@ -117,7 +136,10 @@ function Picture({ src, alt }: { src?: string; alt: string }) {
       className="size-full object-cover transition-transform duration-500 ease-out group-hover/card:scale-[1.06]"
     />
   ) : (
-    <span aria-hidden className="grid size-full place-items-center bg-muted text-muted-foreground/60">
+    <span
+      aria-hidden
+      className="grid size-full place-items-center bg-muted text-muted-foreground/60"
+    >
       <ImageOff className="size-8" strokeWidth={1.25} />
     </span>
   );
@@ -143,8 +165,14 @@ function ActionButton({ action, row }: { action: NonNullable<CatalogueDef["actio
         done ? "bg-emerald-500 text-white" : "bg-foreground text-background hover:bg-foreground/85",
       )}
     >
-      <motion.span key={String(done)} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING.snappy} className="inline-flex">
-        {done ? <Check className="size-3.5" /> : action.icon ?? null}
+      <motion.span
+        key={String(done)}
+        initial={{ scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={SPRING.snappy}
+        className="inline-flex"
+      >
+        {done ? <Check className="size-3.5" /> : (action.icon ?? null)}
       </motion.span>
       {done ? (action.doneLabel ?? "Done") : action.label}
     </button>
@@ -203,7 +231,10 @@ function Card({
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
-        style={{ background: "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)" }}
+        style={{
+          background:
+            "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)",
+        }}
       />
       <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
         <Picture src={def.image(row)} alt={title} />
@@ -213,10 +244,17 @@ function Card({
             onClick={(e) => e.stopPropagation()}
             className={cn(
               "absolute left-2 top-2 z-20 grid size-7 place-items-center rounded-md bg-background/80 backdrop-blur transition-opacity duration-200",
-              selected ? "opacity-100" : "opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100",
+              selected
+                ? "opacity-100"
+                : "opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100",
             )}
           >
-            <Checkbox aria-label={`Select ${title}`} checked={!!selected} onCheckedChange={onToggle} animateIn={false} />
+            <Checkbox
+              aria-label={`Select ${title}`}
+              checked={!!selected}
+              onCheckedChange={onToggle}
+              animateIn={false}
+            />
           </span>
         ) : null}
       </div>
@@ -239,7 +277,9 @@ function Card({
               title || <span className="text-muted-foreground">Untitled</span>
             )}
           </h3>
-          {def.subtitle ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{def.subtitle(row)}</p> : null}
+          {def.subtitle ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{def.subtitle(row)}</p>
+          ) : null}
         </div>
         {fieldCols.length ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs">
@@ -281,31 +321,40 @@ export function CatalogueGrid({
   rowId: (row: Row) => string;
   rowClassName?: (row: Row) => string | undefined;
   onRowClick?: (row: Row) => void;
-  selectedIds?: Set<string>;
+  selectedIds?: ReadonlySet<string>;
   onToggle?: (id: string) => void;
 }) {
-  const titleCol = columns.find((c) => c.key === (def.title ?? titleKey)) ?? columns.find((c) => c.type === "title");
-  const fieldCols = (def.fields ?? []).map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnDef => !!c);
+  const titleCol =
+    columns.find((c) => c.key === (def.title ?? titleKey)) ??
+    columns.find((c) => c.type === "title");
+  const fieldCols = (def.fields ?? [])
+    .map((k) => columns.find((c) => c.key === k))
+    .filter((c): c is ColumnDef => !!c);
+  // a long list draws in steps, so thousands of pictures are not loaded at once
+  const [max, setMax] = useState(60);
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-      {rows.map((row, i) => {
-        const id = rowId(row);
-        return (
-          <Card
-            key={id || i}
-            row={row}
-            rowId={id}
-            index={i}
-            def={def}
-            titleCol={titleCol}
-            fieldCols={fieldCols}
-            onOpen={onRowClick}
-            selected={selectedIds?.has(id)}
-            onToggle={onToggle ? () => onToggle(id) : undefined}
-            className={rowClassName?.(row)}
-          />
-        );
-      })}
-    </div>
+    <>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+        {rows.slice(0, max).map((row, i) => {
+          const id = rowId(row);
+          return (
+            <Card
+              key={id || i}
+              row={row}
+              rowId={id}
+              index={i}
+              def={def}
+              titleCol={titleCol}
+              fieldCols={fieldCols}
+              onOpen={onRowClick}
+              selected={selectedIds?.has(id)}
+              onToggle={onToggle ? () => onToggle(id) : undefined}
+              className={rowClassName?.(row)}
+            />
+          );
+        })}
+      </div>
+      <ShowMore left={rows.length - max} step={60} onMore={() => setMax(max + 60)} />
+    </>
   );
 }

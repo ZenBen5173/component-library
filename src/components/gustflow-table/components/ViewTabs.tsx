@@ -1,0 +1,356 @@
+"use client";
+
+import { useState } from "react";
+import {
+  closestCenter,
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CopyPlus,
+  KanbanSquare,
+  LayoutGrid,
+  Link,
+  List,
+  Plus,
+  Table2,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { FIRST_VIEW, type Layout, type SavedView, type ViewChange } from "../types";
+
+export const LAYOUT_CHOICES: Record<Layout, { label: string; icon: LucideIcon }> = {
+  table: { label: "Table", icon: Table2 },
+  board: { label: "Board", icon: KanbanSquare },
+  gallery: { label: "Gallery", icon: LayoutGrid },
+  list: { label: "List", icon: List },
+};
+export const VIEW_NAME_MAX = 40;
+
+const ITEM =
+  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
+const TAB =
+  "inline-flex h-8 max-w-52 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
+const tabLook = (active: boolean) =>
+  active
+    ? "bg-accent font-medium text-foreground"
+    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground";
+
+type TabsProps = {
+  views: SavedView[];
+  active: SavedView;
+  /** The layout a view opens in, for its icon. */
+  layoutOf: (view: SavedView) => Layout;
+  layouts: Layout[];
+  onShow: (key: string) => void;
+  linkTo: (key: string) => string;
+  busy: boolean;
+  /** Only for people who may change views for everyone. */
+  edit?: {
+    change: (what: ViewChange) => Promise<boolean>;
+    add: (name: string, layout: Layout) => Promise<boolean>;
+    /** Copies the open view as it looks now, unsaved changes included. */
+    duplicate: () => Promise<boolean>;
+  };
+};
+
+function TabFace({ view, layout }: { view: SavedView; layout: Layout }) {
+  const { icon: Icon } = LAYOUT_CHOICES[layout];
+  return (
+    <>
+      <Icon aria-hidden className="size-4 shrink-0" />
+      <span className="truncate">{view.name}</span>
+    </>
+  );
+}
+
+/** The open view's own menu: name, copy, order, link and delete. */
+function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
+  const { views, active, edit, busy } = p;
+  const [name, setName] = useState(active.name);
+  const [sure, setSure] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const at = views.indexOf(active);
+  const rename = async () => {
+    const next = name.trim();
+    if (next && next !== active.name) await edit!.change({ do: "save", ...active, name: next });
+    onDone();
+  };
+  const move = (by: number) => {
+    const keys = views.map((v) => v.key);
+    keys.splice(at + by, 0, keys.splice(at, 1)[0]!);
+    void edit!.change({ do: "order", keys });
+  };
+  if (sure)
+    return (
+      <div className="space-y-3 p-2">
+        <p className="text-sm">
+          Delete “{active.name}” for everyone? The rows themselves are not touched.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setSure(false)}>
+            Keep
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={busy}
+            onClick={async () => {
+              await edit!.change({ do: "delete", key: active.key });
+              onDone();
+            }}
+          >
+            Delete view
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <form
+        className="flex gap-1 p-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void rename();
+        }}
+      >
+        <Input
+          aria-label="View name"
+          value={name}
+          maxLength={VIEW_NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          className="h-8"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          className="h-8"
+          disabled={busy || !name.trim() || name.trim() === active.name}
+        >
+          Rename
+        </Button>
+      </form>
+      <div className="my-1 border-t border-border" />
+      <button
+        type="button"
+        className={ITEM}
+        disabled={busy}
+        onClick={async () => {
+          await edit!.duplicate();
+          onDone();
+        }}
+      >
+        <CopyPlus className="size-4 text-muted-foreground" />
+        Duplicate
+      </button>
+      <button
+        type="button"
+        className={ITEM}
+        onClick={async () => {
+          await navigator.clipboard.writeText(p.linkTo(active.key));
+          setCopied(true);
+        }}
+      >
+        {copied ? (
+          <Check className="size-4 text-primary" />
+        ) : (
+          <Link className="size-4 text-muted-foreground" />
+        )}
+        {copied ? "Link copied" : "Copy link to view"}
+      </button>
+      <button type="button" className={ITEM} disabled={busy || at === 0} onClick={() => move(-1)}>
+        <ArrowLeft className="size-4 text-muted-foreground" />
+        Move left
+      </button>
+      <button
+        type="button"
+        className={ITEM}
+        disabled={busy || at === views.length - 1}
+        onClick={() => move(1)}
+      >
+        <ArrowRight className="size-4 text-muted-foreground" />
+        Move right
+      </button>
+      {active.key !== FIRST_VIEW && (
+        <>
+          <div className="my-1 border-t border-border" />
+          <button
+            type="button"
+            className={cn(ITEM, "text-red-600 hover:bg-red-500/10 dark:text-red-400")}
+            onClick={() => setSure(true)}
+          >
+            <Trash2 className="size-4" />
+            Delete view
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+function EditableTab({ view, ...p }: TabsProps & { view: SavedView }) {
+  const [open, setOpen] = useState(false);
+  const active = view === p.active;
+  const drag = useSortable({ id: view.key, disabled: p.busy });
+  const tab = (
+    <button
+      ref={drag.setNodeRef}
+      type="button"
+      aria-current={active ? "true" : undefined}
+      title={active ? "View options" : undefined}
+      onClick={active ? undefined : () => p.onShow(view.key)}
+      {...drag.listeners}
+      style={{
+        transform: CSS.Translate.toString(drag.transform),
+        transition: drag.transition,
+        opacity: drag.isDragging ? 0.5 : 1,
+      }}
+      className={cn(TAB, tabLook(active))}
+    >
+      <TabFace view={view} layout={p.layoutOf(view)} />
+    </button>
+  );
+  if (!active) return tab;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{tab}</PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-1">
+        <ViewMenu {...p} onDone={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function AddView({ layouts, busy, edit }: Pick<TabsProps, "layouts" | "busy" | "edit">) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [layout, setLayout] = useState<Layout>(layouts[0]!);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        setName("");
+        setLayout(layouts[0]!);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Add a view"
+          title="Add a view"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Plus className="size-4" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-2">
+        <form
+          className="space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await edit!.add(name.trim() || LAYOUT_CHOICES[layout].label, layout);
+            setOpen(false);
+          }}
+        >
+          <Input
+            aria-label="View name"
+            placeholder={LAYOUT_CHOICES[layout].label}
+            value={name}
+            maxLength={VIEW_NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+            className="h-8"
+          />
+          {layouts.length > 1 && (
+            <div role="group" aria-label="Layout" className="grid grid-cols-4 gap-1">
+              {layouts.map((l) => {
+                const { icon: Icon, label } = LAYOUT_CHOICES[l];
+                return (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={l === layout}
+                    onClick={() => setLayout(l)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-md border px-1 py-2 text-xs transition-colors",
+                      l === layout
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-accent",
+                    )}
+                  >
+                    <Icon aria-hidden className="size-4" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <Button type="submit" size="sm" className="w-full" disabled={busy}>
+            Add for everyone
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The table's views as tabs. Clicking the open one shows its menu to people who may change it. */
+export function ViewTabs(p: TabsProps) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const moved = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const keys = p.views.map((v) => v.key);
+    keys.splice(
+      keys.indexOf(String(over.id)),
+      0,
+      ...keys.splice(keys.indexOf(String(active.id)), 1),
+    );
+    void p.edit!.change({ do: "order", keys });
+  };
+  return (
+    <nav aria-label="Views" className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      {p.edit ? (
+        <DndContext
+          id="table-views"
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={moved}
+        >
+          <SortableContext
+            items={p.views.map((v) => v.key)}
+            strategy={horizontalListSortingStrategy}
+          >
+            {p.views.map((v) => (
+              <EditableTab key={v.key} {...p} view={v} />
+            ))}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        p.views.map((v) => (
+          <button
+            key={v.key}
+            type="button"
+            aria-current={v === p.active ? "true" : undefined}
+            onClick={() => p.onShow(v.key)}
+            className={cn(TAB, tabLook(v === p.active))}
+          >
+            <TabFace view={v} layout={p.layoutOf(v)} />
+          </button>
+        ))
+      )}
+      {p.edit && <AddView layouts={p.layouts} busy={p.busy} edit={p.edit} />}
+    </nav>
+  );
+}

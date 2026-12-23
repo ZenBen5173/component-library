@@ -14,7 +14,15 @@ interface CellRendererProps {
   isTitleColumn?: boolean;
 }
 
-export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick, isTitleColumn }: CellRendererProps) {
+export function CellRenderer({
+  column,
+  value,
+  row,
+  isWrapped,
+  onEdit,
+  onRowClick,
+  isTitleColumn,
+}: CellRendererProps) {
   const [editing, setEditing] = useState(false);
   const typeDef = COLUMN_TYPE_REGISTRY[column.type];
   const editable = (column.editable ?? typeDef.defaultEditable) && !!onEdit;
@@ -81,7 +89,10 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
     return (
       <div
         className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"}`}
-        onClick={(e) => { e.stopPropagation(); onRowClick(row); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRowClick(row);
+        }}
       >
         <button
           type="button"
@@ -98,7 +109,13 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   if ((column.type === "boolean" || column.type === "checkbox") && editable) {
     return (
       <div className="flex h-full items-center justify-center" onClick={(e) => e.stopPropagation()}>
-        {typeDef.renderEditCell(value, (v) => onEdit!(v), () => {}, column.options)}
+        {typeDef.renderEditCell(
+          value,
+          (v) => onEdit!(v),
+          () => {},
+          column.options,
+          column.label,
+        )}
       </div>
     );
   }
@@ -109,16 +126,21 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
       <div onClick={(e) => e.stopPropagation()}>
         {typeDef.renderEditCell(
           value,
-          (newValue) => { setEditing(false); onEdit!(newValue); },
+          (newValue) => {
+            setEditing(false);
+            onEdit!(newValue);
+          },
           () => setEditing(false),
-          column.options
+          column.options,
         )}
       </div>
     );
   }
 
   // Read-only mode
-  const content = column.renderCell ? column.renderCell(value, row) : typeDef.renderCell(value, row);
+  const content = column.renderCell
+    ? column.renderCell(value, row)
+    : typeDef.renderCell(value, row);
 
   if (editable) {
     // No pencil and no outline: the cell is the control. An icon in every row
@@ -128,7 +150,10 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
     return (
       <div
         className={`flex items-center min-w-0 cursor-pointer ${numeric ? "justify-end tabular-nums" : ""} ${isWrapped ? "whitespace-normal break-words" : ""}`}
-        onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditing(true);
+        }}
       >
         <span className={isWrapped ? "" : "truncate"}>{content}</span>
       </div>
@@ -142,7 +167,9 @@ export function CellRenderer({ column, value, row, isWrapped, onEdit, onRowClick
   }
 
   return (
-    <div className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${column.type === "number" ? "text-right tabular-nums" : ""}`}>
+    <div
+      className={`min-w-0 ${isWrapped ? "whitespace-normal break-words" : "truncate"} ${column.type === "number" ? "text-right tabular-nums" : ""}`}
+    >
       {content}
     </div>
   );

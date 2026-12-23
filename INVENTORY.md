@@ -72,7 +72,7 @@
 | [Combobox](src/registry/app/combobox.tsx) | Searchable select with keyboard navigation and animated option filtering — for lists too long for a plain select. | combobox, select, search, autocomplete, form, app |
 | [Confirm Delete](src/registry/app/confirm-delete.tsx) | Type-to-confirm dialog for irreversible actions — each field unlocks the next, and the button stays dead until every one matches. | dialog, confirm, destructive, danger-zone, form, app, must-have |
 | [Data Catalogue](src/registry/app/data-catalogue.tsx) | The Data Table with a Catalogue view: the same rows as picture cards, switched from tabs on the toolbar — search, filters, sort and paging carry across. | table, catalogue, cards, grid, products, data, app |
-| [Data Table](src/registry/app/data-table.tsx) | Notion's database as a component: Table, Board and Gallery layouts, every property type, a property menu behind each heading, a sort and filter builder, group-by, per-column calculations, export to Excel / CSV / PDF / JSON and virtualised rows. | table, board, kanban, gallery, data, sorting, filtering, grouping, export, virtualised, app |
+| [Data Table](src/registry/app/data-table.tsx) | Notion's database as a component: named views as tabs, Table, Board, Gallery and List layouts, every property type, a property menu behind each heading, a sort and filter builder, group-by, per-column calculations, export to Excel / CSV / PDF / JSON, import from a file or a paste, and virtualised rows. | table, views, board, kanban, gallery, data, sorting, filtering, grouping, export, virtualised, app |
 | [Date Picker](src/registry/app/date-picker.tsx) | Full month calendar in a popover, plus a compact inline strip for picking a day near today. | date, calendar, picker, form, app |
 | [Drawer](src/registry/app/drawer.tsx) | Bottom sheet that drags to dismiss — the mobile counterpart to the side sheet in Overlays. | drawer, bottom-sheet, mobile, overlay, app |
 | [File Upload](src/registry/app/file-upload.tsx) | Drag-and-drop dropzone with file-type and size limits, plus a filled state listing what was accepted. | upload, dropzone, file, form, app |
@@ -137,9 +137,3 @@
 | [Morph Text](src/registry/text/morph-text.tsx) | Oversized display words that liquid-morph into one another via an SVG blur/contrast filter. | portfolio, text, morph, svg-filter, animated |
 | [Stagger Text](src/registry/text/stagger-text.tsx) | Copy that reveals word by word (or letter by letter) as it scrolls into view. | portfolio, website, text, stagger, reveal, scroll |
 | [Stats Counter](src/registry/text/stats-counter.tsx) | Number that counts up to its target, with prefix/suffix and decimal support. For stat strips. | number, counter, stats, scroll, website |
-
----
-
-21 further components exist in the author's working copy but are not
-redistributable, so they are not part of this repository. See
-[CREDITS.md](CREDITS.md).

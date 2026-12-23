@@ -3,8 +3,17 @@
 import { useRef, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Filter as Funnel } from "lucide-react";
-import { Search, X, Trash2, ArrowDownUp, Table2, FileText, FileDown, CopyPlus, Hash } from "lucide-react";
-import { PAGE_SIZES } from "./TableMenu";
+import {
+  Search,
+  X,
+  Trash2,
+  ArrowDownUp,
+  Table2,
+  FileText,
+  FileDown,
+  CopyPlus,
+  Hash,
+} from "lucide-react";
 import { ViewSettings, type ViewSettingsProps } from "./ViewSettings";
 import type { ColumnDef } from "../types";
 import { cn } from "@/lib/utils";
@@ -44,9 +53,6 @@ interface ToolbarProps {
   onOpenFilter?: () => void;
   hasSort?: boolean;
   hasFilters?: boolean;
-  /** Rows per page, and the setter behind the menu. */
-  pageSize?: number;
-  onPageSizeChange?: (size: number) => void;
   /** the page's own parts of the view settings menu (layout, its group-by, card fields). */
   view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
   groupBy?: string | null;
@@ -77,8 +83,6 @@ export function Toolbar({
   onOpenFilter,
   hasSort,
   hasFilters,
-  pageSize = 25,
-  onPageSizeChange,
   selectedCount = 0,
   onClearSelection,
   onBulkDelete,
@@ -95,14 +99,17 @@ export function Toolbar({
   }, [searchOpen]);
 
   return (
-    <div className={cn("flex items-center gap-3 mb-3", leading && "flex-wrap gap-y-1 border-b border-[var(--border)] pb-2")}>
+    <div
+      className={cn(
+        "flex items-center gap-3 mb-3",
+        leading && "flex-wrap gap-y-1 border-b border-[var(--border)] pb-2",
+      )}
+    >
       {leading}
       {/* Section J7 — bulk action bar (replaces filter/group/search controls when active). */}
       {selectedCount > 0 && (
         <div className="flex items-center gap-2 px-3 py-1 rounded-md bg-primary/10 border border-primary">
-          <span className="text-xs font-medium text-primary">
-            {selectedCount} selected
-          </span>
+          <span className="text-xs font-medium text-primary">{selectedCount} selected</span>
           {onBulkDelete && (
             <button
               type="button"
@@ -142,11 +149,20 @@ export function Toolbar({
             left edge and stays there, and the text box fades in once there is room to type. */}
         <motion.div
           initial={false}
-          animate={{ width: searchOpen ? Math.min(240, Math.round((typeof window === "undefined" ? 400 : window.innerWidth) * 0.62)) : 32 }}
+          animate={{
+            width: searchOpen
+              ? Math.min(
+                  240,
+                  Math.round((typeof window === "undefined" ? 400 : window.innerWidth) * 0.62),
+                )
+              : 32,
+          }}
           transition={{ type: "spring", stiffness: 420, damping: 36 }}
           className={cn(
             "relative flex h-8 shrink-0 items-center overflow-hidden rounded-md border transition-colors duration-200",
-            searchOpen ? "border-[var(--border)] bg-[var(--background)] focus-within:ring-2 focus-within:ring-accent" : "border-transparent",
+            searchOpen
+              ? "border-[var(--border)] bg-[var(--background)] focus-within:ring-2 focus-within:ring-accent"
+              : "border-transparent",
             !searchOpen && search && "bg-primary/10",
             hideSearch && "hidden",
           )}
@@ -159,7 +175,11 @@ export function Toolbar({
             title="Search"
             className={cn(
               "absolute inset-y-0 left-0 grid w-[30px] place-items-center rounded-md leading-none transition-colors [&>*]:block",
-              searchOpen ? "text-[var(--muted-foreground)]" : search ? "text-primary" : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
+              searchOpen
+                ? "text-[var(--muted-foreground)]"
+                : search
+                  ? "text-primary"
+                  : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
             )}
           >
             <Search className="h-4 w-4" />
@@ -172,10 +192,18 @@ export function Toolbar({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Escape") toggleSearchOpen(); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") toggleSearchOpen();
+                }}
                 // leaving an empty search box (a click anywhere else) folds it back to the icon;
                 // a click on the icon itself is left to the icon, or it would open again at once
-                onBlur={(e) => { if (!search.trim() && !e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)) toggleSearchOpen(); }}
+                onBlur={(e) => {
+                  if (
+                    !search.trim() &&
+                    !e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)
+                  )
+                    toggleSearchOpen();
+                }}
                 placeholder="Search..."
                 initial={{ opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0, transition: { delay: 0.08, duration: 0.18 } }}
@@ -185,7 +213,6 @@ export function Toolbar({
             )}
           </AnimatePresence>
         </motion.div>
-
 
         {/* Sort and filter. The bar under the toolbar shows what is applied;
             these are how you apply the first one, since a bar with nothing in
@@ -224,7 +251,7 @@ export function Toolbar({
         )}
 
         {/* one view settings icon (Notion's database menu): layout, properties, group, card fields,
-            rows per page and CSV. Filter, sort and search keep their own icons above. */}
+            and export. Filter, sort and search keep their own icons above. */}
         <ViewSettings
           layout={view?.layout}
           properties={
@@ -242,21 +269,56 @@ export function Toolbar({
             (!view?.card && setGroupBy && allColumns
               ? {
                   value: groupBy ?? null,
-                  options: allColumns.filter((c) => c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type)).map((c) => ({ value: c.key, label: c.label })),
+                  options: allColumns
+                    .filter(
+                      (c) =>
+                        c.groupable ??
+                        ["text", "select", "multi_select", "status", "person"].includes(c.type),
+                    )
+                    .map((c) => ({ value: c.key, label: c.label })),
                   onChange: setGroupBy,
                 }
               : undefined)
           }
           card={view?.card}
-          rows={onPageSizeChange ? { value: pageSize, options: [...PAGE_SIZES, 0], onChange: onPageSizeChange } : undefined}
           exports={
             onExport
               ? [
-                  { key: "xlsx", label: "Excel", hint: ".xlsx", icon: Table2, run: () => onExport("xlsx") },
-                  { key: "csv", label: "CSV", hint: ".csv", icon: FileText, run: () => onExport("csv") },
-                  { key: "pdf", label: "PDF / print", hint: ".pdf", icon: FileDown, run: () => onExport("pdf") },
-                  { key: "copy", label: "Copy rows", hint: "paste anywhere", icon: CopyPlus, run: () => onExport("copy") },
-                  { key: "json", label: "JSON", hint: ".json", icon: Hash, run: () => onExport("json") },
+                  {
+                    key: "xlsx",
+                    label: "Excel",
+                    hint: ".xlsx",
+                    icon: Table2,
+                    run: () => onExport("xlsx"),
+                  },
+                  {
+                    key: "csv",
+                    label: "CSV",
+                    hint: ".csv",
+                    icon: FileText,
+                    run: () => onExport("csv"),
+                  },
+                  {
+                    key: "pdf",
+                    label: "PDF / print",
+                    hint: ".pdf",
+                    icon: FileDown,
+                    run: () => onExport("pdf"),
+                  },
+                  {
+                    key: "copy",
+                    label: "Copy rows",
+                    hint: "paste anywhere",
+                    icon: CopyPlus,
+                    run: () => onExport("copy"),
+                  },
+                  {
+                    key: "json",
+                    label: "JSON",
+                    hint: ".json",
+                    icon: Hash,
+                    run: () => onExport("json"),
+                  },
                 ]
               : undefined
           }

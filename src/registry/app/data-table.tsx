@@ -2,11 +2,11 @@
 
 /**
  * @name Data Table
- * @description Notion's database as a component: Table, Board and Gallery layouts, every property type, a property menu behind each heading, a sort and filter builder, group-by, per-column calculations, export to Excel / CSV / PDF / JSON, import from a file or a paste, and virtualised rows.
- * @tags table, board, kanban, gallery, data, sorting, filtering, grouping, export, virtualised, app
+ * @description Notion's database as a component: named views as tabs, Table, Board, Gallery and List layouts, every property type, a property menu behind each heading, a sort and filter builder, group-by, per-column calculations, export to Excel / CSV / PDF / JSON, import from a file or a paste, and virtualised rows.
+ * @tags table, views, board, kanban, gallery, data, sorting, filtering, grouping, export, virtualised, app
  * @height 900
  * @deps @tanstack/react-virtual, @dnd-kit/core, @dnd-kit/sortable, date-fns
- * @note Like a Notion database it comes in layouts: pass `layouts={["table", "board", "gallery"]}` and View settings (the gear) offers them, remembered per `viewId`. Board groups by any text, select, status or person column (View settings → Group, select options set the lane order, Hide empty groups), Gallery draws picture cards with a glow that follows the pointer, and both show the properties picked under Card shows; `cards` adds a page's own card body, lane colours and a red alert edge. The toolbar keeps only Search (the icon grows into the box), Sort, Filter and the gear; the gear holds Layout, Properties (show / hide columns), Group, Rows per page (with All) and Export (Excel .xlsx, CSV, PDF / print, Copy rows, JSON), with Import under it when `onImport` is passed (Excel .xlsx, CSV, JSON or rows pasted from Excel; the header row is matched to column labels or keys, so an exported file comes back as is). Sort and Filter open empty in the page under the toolbar, one at a time, pushing the table down; nothing is sorted or filtered until a rule is added, Delete is red, and the bar under the toolbar then shows only what is applied. Files preview on hover, the card following the cursor. Sort and filter are built in the bar under the toolbar rather than only per column: a chip says what is applied, and the popover behind it edits the rules — column, condition, value, joined by one And/Or across the set, the way Notion's simple mode works. Conditions are offered per type, so a number gets > and ≥ and a checkbox gets is-checked rather than a list of text comparisons that mean nothing to it. Each column can carry any icon from lucide — around eighteen hundred — chosen from the button at the top of its property menu, and every one of them draws itself on rather than sitting still. That is derived rather than hand-authored: each shape is given a normalised path length so one dash sweep fits every glyph, which is the only way it works for the whole set. Every Notion property type except Formula and Relation, which were excluded, and Rollup, which cannot exist without them — a rollup summarises values reached through a relation, so with no relations there is nothing to reach. The column heading opens Notion's property menu: rename in place, change type, filter, sort, group, wrap and hide. Text filters carry the full condition set (is, is not, contains, does not contain, starts with, ends with, is empty, is not empty) rather than only "contains". Person columns take a name, a person object, a comma-joined string or a list of any of those — faces overlap, each carries a hover card with the name and email, and the rest collapse into a +N. Date columns edit through the calendar rather than the browser\'s native date field, and filter by dragging a range across a month; both read the calendar date the value names rather than converting through a moment, which moves every date back a day west of UTC. Ported from GustFlow — table view only, Kanban and Calendar dropped, domain badges collapsed into one tone-mapped Badge. Rows identify themselves through `rowId`, which defaults to `row.id`; pass your own if your data is keyed on something else, or selection silently does nothing. Paged at `pageSize` rows; `paginated={false}` hands the whole set to the virtualiser instead. Grouped rows are not virtualised, because the group headers stick — so each group stops at 200 rows and offers the rest. The filter pane opens in the page under the chips, pushing the table down rather than covering it, and rules can be gathered into groups with their own And/Or; a rule with no value yet is ignored, so a half-built Or rule does not match everything. `filterId` lets two views share one filter and `defaultRules` sets where it starts. Columns marked `grow` share the spare width on a wide screen until someone resizes them. `rowClassName` styles a row from its data, and every row carries `data-row-id`. The header checkbox ticks every row in the filtered view, not just the page; Export CSV exports the ticked rows when there are any, and cells starting like a formula are quoted so a spreadsheet does not run them. For a page that owns its search and filters: `hideSearch`, `filterButton`, `leading` (left of the toolbar, e.g. view tabs) and `below` (under it). `knownTotal` shows the full count when only part is loaded, `noTotals` drops the calculations row, `canChangeType={false}` keeps rename but hides Change type.
+ * @note Pass `views` and the table gets named views as tabs: add, rename, duplicate, reorder, delete and copy a link. `onViewChange` is where a change for everyone goes (here: component state). What a person changes stays their own, kept in the browser tab, until Save for everyone; that button and Reset show only when something changed. `allow` says who may change views or export; without `editView` a person can only switch views, search and open rows. Like a Notion database it comes in layouts: pass `layouts={["table", "board", "gallery"]}` and View settings (the gear) offers them. Board groups by any text, select, status or person column (View settings → Group, select options set the lane order, Hide empty groups), Gallery draws picture cards with a glow that follows the pointer, and both show the properties picked under Card shows; `cards` adds a page's own card body, lane colours and a red alert edge. The toolbar keeps only Search (the icon grows into the box), Sort, Filter and the gear; the gear holds Layout, Properties (show / hide columns), Group and Export (Excel .xlsx, CSV, PDF / print, Copy rows, JSON), with Import under it when `onImport` is passed (Excel .xlsx, CSV, JSON or rows pasted from Excel; the header row is matched to column labels or keys, so an exported file comes back as is). Sort and Filter open empty in the page under the toolbar, one at a time, pushing the table down; nothing is sorted or filtered until a rule is added, Delete is red, and the bar under the toolbar then shows only what is applied. Files preview on hover, the card following the cursor. Sort and filter are built in the bar under the toolbar rather than only per column: a chip says what is applied, and the popover behind it edits the rules — column, condition, value, joined by one And/Or across the set, the way Notion's simple mode works. Conditions are offered per type, so a number gets > and ≥ and a checkbox gets is-checked rather than a list of text comparisons that mean nothing to it. Each column can carry any icon from lucide — around eighteen hundred — chosen from the button at the top of its property menu, and every one of them draws itself on rather than sitting still. That is derived rather than hand-authored: each shape is given a normalised path length so one dash sweep fits every glyph, which is the only way it works for the whole set. Every Notion property type except Formula and Relation, which were excluded, and Rollup, which cannot exist without them — a rollup summarises values reached through a relation, so with no relations there is nothing to reach. The column heading opens Notion's property menu: rename in place, change type, filter, sort, group, wrap and hide. Text filters carry the full condition set (is, is not, contains, does not contain, starts with, ends with, is empty, is not empty) rather than only "contains". Person columns take a name, a person object, a comma-joined string or a list of any of those — faces overlap, each carries a hover card with the name and email, and the rest collapse into a +N. Date columns edit through the calendar rather than the browser\'s native date field, and filter by dragging a range across a month; both read the calendar date the value names rather than converting through a moment, which moves every date back a day west of UTC. Ported from GustFlow — table view only, Kanban and Calendar dropped, domain badges collapsed into one tone-mapped Badge. Rows identify themselves through `rowId`, which defaults to `row.id`; pass your own if your data is keyed on something else, or selection silently does nothing. There are no pages: only the rows on screen are drawn, also when grouped or as a list, and only the columns on screen past ten, so ten thousand rows scroll. The filter pane opens in the page under the chips, pushing the table down rather than covering it, and rules can be gathered into groups with their own And/Or; a rule with no value yet is ignored, so a half-built Or rule does not match everything. `defaultRules` sets the filter it starts with. Columns marked `grow` share the spare width on a wide screen until someone resizes them. `rowClassName` styles a row from its data, and every row carries `data-row-id`. The header checkbox ticks every row in the filtered view, not just the rows on screen; Export CSV exports the ticked rows when there are any, and cells starting like a formula are quoted so a spreadsheet does not run them. For a page that owns its search and filters: `hideSearch`, `filterButton`, `leading` (left of the toolbar, e.g. view tabs) and `below` (under it). `knownTotal` shows the full count when only part is loaded, `noTotals` drops the calculations row, `canChangeType={false}` keeps rename but hides Change type.
  * @source src/components/gustflow-table/DataTable.tsx
  * @source src/components/gustflow-table/useDataTable.ts
  * @source src/components/gustflow-table/components/ViewBar.tsx
@@ -15,12 +15,18 @@
  * @source src/components/gustflow-table/components/Views.tsx
  * @source src/components/gustflow-table/exportCsv.ts
  * @source src/components/gustflow-table/importRows.ts
- * @source src/components/gustflow-table/filterStore.ts
+ * @source src/components/gustflow-table/useViews.ts
+ * @source src/components/gustflow-table/draftStore.ts
+ * @source src/components/gustflow-table/rows.ts
+ * @source src/components/gustflow-table/view.ts
+ * @source src/components/gustflow-table/components/TableBody.tsx
+ * @source src/components/gustflow-table/components/ViewTabs.tsx
  * @source src/components/ui/cursor-card.tsx
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DataTable } from "@/components/gustflow-table/DataTable";
-import type { ColumnDef } from "@/components/gustflow-table/types";
+import { ownView } from "@/components/gustflow-table/view";
+import type { ColumnDef, SavedView, ViewChange, ViewChangeResult } from "@/components/gustflow-table/types";
 
 const COLUMNS: ColumnDef[] = [
   { key: "project", label: "Project", type: "title", sortable: true, filterable: true, width: 220, grow: true },
@@ -132,11 +138,41 @@ const DATA = Array.from({ length: 1000 }, (_, i) => ({
   ref: String(i + 1).padStart(4, "0"),
 }));
 
+const VIEWS: SavedView[] = [
+  { key: "default", name: "All", version: 0, config: null },
+  { key: "by-status", name: "By status", version: 1, config: { ...ownView(COLUMNS), groupBy: "status" } },
+  { key: "failed", name: "Failed", version: 1,
+    config: { ...ownView(COLUMNS, { rules: [{ id: "failed", key: "status", op: "is", value: "failed" }] }), sort: [{ key: "updated", dir: "desc" }] } },
+];
+
+/** Stands in for a server: applies a change to the views and answers the way one would. */
+function useDemoViews() {
+  const [views, setViews] = useState(VIEWS);
+  const next = useRef(1);
+  const onViewChange = async (c: ViewChange): Promise<ViewChangeResult> => {
+    if (c.do === "add") {
+      const key = `view-${next.current++}`;
+      setViews((v) => [...v, { key, name: c.name, version: 1, config: c.config }]);
+      return { ok: true, key, version: 1 };
+    }
+    if (c.do === "save") {
+      const version = c.version + 1;
+      setViews((v) => v.map((x) => (x.key === c.key ? { ...x, name: c.name, config: c.config, version } : x)));
+      return { ok: true, key: c.key, version };
+    }
+    if (c.do === "delete") setViews((v) => v.filter((x) => x.key !== c.key));
+    else setViews((v) => c.keys.flatMap((k) => v.find((x) => x.key === k) ?? []));
+    return { ok: true };
+  };
+  return { views, onViewChange };
+}
+
 export default function DataTableDemo() {
   const [rows, setRows] = useState(DATA);
   // Held in state so the property menu can rename a column and change its
   // type. Without a home for the result those two rows are not offered.
   const [columns, setColumns] = useState(COLUMNS);
+  const { views, onViewChange } = useDemoViews();
 
   return (
     <div className="min-h-[900px] bg-background p-6">
@@ -151,14 +187,15 @@ export default function DataTableDemo() {
             prev.map((row) => (row.id === id ? { ...row, [key]: value } : row)),
           )
         }
-        // Saved views land in this browser — no endpoint behind them.
+        views={views}
+        onViewChange={onViewChange}
+        // A person's own changes are kept under this id, in this browser tab.
         viewId="registry-deploys"
         // Table, Board and Gallery under View settings → Layout: the same rows after search, filter and sort
-        layouts={["table", "board", "gallery"]}
+        layouts={["table", "board", "gallery", "list"]}
         // Failed deploys sit back a little; the row also carries data-row-id for scrolling to it.
         rowClassName={(row) => (row.status === "failed" ? "opacity-70" : undefined)}
         searchable
-        paginated
         exportable="deploys"
         // View settings → Import (under Export): an Excel / CSV / JSON file or rows pasted from a spreadsheet, header row
         // matched to the column names. Each new row needs its own id.

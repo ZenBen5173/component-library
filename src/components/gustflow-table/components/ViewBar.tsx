@@ -4,15 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Filter as FilterIcon } from "lucide-react";
-import {
-  ArrowDownUp,
-  ChevronDown,
-  GripVertical,
-  CopyPlus,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowDownUp, ChevronDown, GripVertical, CopyPlus, Plus, Trash2, X } from "lucide-react";
 import {
   operatorsFor,
   VALUELESS_OPERATORS,
@@ -125,7 +117,7 @@ function Popover({
         className={cn(
           CHIP,
           chipActive
-            ? "bg-primary/15 text-primary"
+            ? "bg-primary/15 text-foreground"
             : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]",
         )}
       >
@@ -231,7 +223,12 @@ export function SortBar({
   // at all, which is the point of the bar.
   if (sortable.length === 0 || (sort.length === 0 && !open)) return null;
 
-  const label = sort.length === 0 ? "Sort" : sort.length === 1 ? (first?.label ?? sort[0]!.key) : `${sort.length} sorts`;
+  const label =
+    sort.length === 0
+      ? "Sort"
+      : sort.length === 1
+        ? (first?.label ?? sort[0]!.key)
+        : `${sort.length} sorts`;
 
   return (
     <Popover
@@ -272,9 +269,7 @@ export function SortBar({
 
               <Select
                 value={entry.key}
-                onChange={(key) =>
-                  setSort(sort.map((s, j) => (j === i ? { ...s, key } : s)))
-                }
+                onChange={(key) => setSort(sort.map((s, j) => (j === i ? { ...s, key } : s)))}
                 className="flex-1"
               >
                 {sortable.map((c) => (
@@ -370,7 +365,13 @@ export function FilterBar({
 
   const newRule = (group?: FilterRule["group"]): FilterRule => {
     const column = filterable[0]!;
-    return { id: nextRuleId(), key: column.key, op: operatorsFor(column.type)[0]!.value, value: "", group };
+    return {
+      id: nextRuleId(),
+      key: column.key,
+      op: operatorsFor(column.type)[0]!.value,
+      value: "",
+      group,
+    };
   };
 
   function update(id: string, patch: Partial<FilterRule>) {
@@ -378,7 +379,8 @@ export function FilterBar({
   }
 
   // what the top level joins: single rules, and groups where their first rule stands
-  type Unit = { rule: FilterRule } | { group: NonNullable<FilterRule["group"]>; rules: FilterRule[] };
+  type Unit =
+    { rule: FilterRule } | { group: NonNullable<FilterRule["group"]>; rules: FilterRule[] };
   const units: Unit[] = [];
   for (const rule of rules) {
     if (!rule.group) {
@@ -395,12 +397,18 @@ export function FilterBar({
     i === 0 ? (
       <span className="w-[68px] shrink-0 pl-1 text-xs text-[var(--muted-foreground)]">Where</span>
     ) : i === 1 ? (
-      <Select value={value} onChange={(v) => onChange(v as FilterConjunction)} className="w-[68px] shrink-0">
+      <Select
+        value={value}
+        onChange={(v) => onChange(v as FilterConjunction)}
+        className="w-[68px] shrink-0"
+      >
         <option value="and">And</option>
         <option value="or">Or</option>
       </Select>
     ) : (
-      <span className="w-[68px] shrink-0 pl-2 text-xs capitalize text-[var(--muted-foreground)]">{value}</span>
+      <span className="w-[68px] shrink-0 pl-2 text-xs capitalize text-[var(--muted-foreground)]">
+        {value}
+      </span>
     );
 
   const ruleRow = (rule: FilterRule, lead: React.ReactNode) => {
@@ -482,8 +490,13 @@ export function FilterBar({
             "rule" in u ? (
               ruleRow(u.rule, joiner(i, conjunction, setConjunction))
             ) : (
-              <div key={u.group.id} className="flex flex-wrap items-start gap-1.5 px-0.5 py-1 sm:flex-nowrap">
-                <span className="flex h-9 shrink-0 items-center">{joiner(i, conjunction, setConjunction)}</span>
+              <div
+                key={u.group.id}
+                className="flex flex-wrap items-start gap-1.5 px-0.5 py-1 sm:flex-nowrap"
+              >
+                <span className="flex h-9 shrink-0 items-center">
+                  {joiner(i, conjunction, setConjunction)}
+                </span>
                 <div
                   role="group"
                   aria-label="Filter group"
@@ -493,7 +506,13 @@ export function FilterBar({
                     ruleRow(
                       r,
                       joiner(k, u.group.op, (op) =>
-                        setRules(rules.map((x) => (x.group?.id === u.group.id ? { ...x, group: { id: u.group.id, op } } : x))),
+                        setRules(
+                          rules.map((x) =>
+                            x.group?.id === u.group.id
+                              ? { ...x, group: { id: u.group.id, op } }
+                              : x,
+                          ),
+                        ),
                       ),
                     ),
                   )}
@@ -502,7 +521,11 @@ export function FilterBar({
                     className={ADD_ROW}
                     onClick={() => {
                       const at = rules.findIndex((r) => r.id === u.rules[u.rules.length - 1]!.id);
-                      setRules([...rules.slice(0, at + 1), newRule(u.group), ...rules.slice(at + 1)]);
+                      setRules([
+                        ...rules.slice(0, at + 1),
+                        newRule(u.group),
+                        ...rules.slice(at + 1),
+                      ]);
                     }}
                   >
                     <Plus className="size-3.5" />
@@ -565,9 +588,7 @@ function ValueField({
 }) {
   const options = column.options;
   const isDate =
-    column.type === "date" ||
-    column.type === "created_time" ||
-    column.type === "last_edited_time";
+    column.type === "date" || column.type === "created_time" || column.type === "last_edited_time";
 
   if (options && options.length > 0) {
     return (
@@ -613,7 +634,9 @@ export function ViewBar({
   clearGroupBy,
   /** Bumped by the toolbar icons to open a panel that has just appeared. */
   openPanel,
-  onAskFilter,
+  onReset,
+  onSave,
+  saving,
 }: {
   columns: ColumnDef[];
   sort: { key: string; dir: SortDir }[];
@@ -625,27 +648,29 @@ export function ViewBar({
   groupByColumn?: ColumnDef | null;
   clearGroupBy?: () => void;
   openPanel?: { panel: "sort" | "filter"; n: number; toggle?: boolean } | null;
-  /** Called by "+ Filter", so the new rule's pane opens with it. */
-  onAskFilter?: () => void;
+  /** Present while this person sees something other than the saved view. */
+  onReset?: () => void;
+  /** Present when they may also save it, for everyone who opens the table. */
+  onSave?: () => void;
+  saving?: boolean;
 }) {
-  const filterable = columns.filter((c) => c.filterable !== false && c.type !== "actions");
   // one panel at a time: opening Sort closes Filter and the other way round
   const [which, setWhich] = useState<"sort" | "filter" | null>(openPanel?.panel ?? null);
   useEffect(() => {
-    if (openPanel) setWhich((w) => (openPanel.toggle && w === openPanel.panel ? null : openPanel.panel));
+    if (openPanel)
+      setWhich((w) => (openPanel.toggle && w === openPanel.panel ? null : openPanel.panel));
   }, [openPanel?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const showBar = sort.length > 0 || rules.length > 0 || !!groupByColumn || which !== null;
+  const showBar =
+    sort.length > 0 || rules.length > 0 || !!groupByColumn || which !== null || !!onReset;
   if (!showBar) return null;
-  const pane = (p: "sort" | "filter") => ({ open: which === p, onOpenChange: (o: boolean) => setWhich(o ? p : which === p ? null : which) });
+  const pane = (p: "sort" | "filter") => ({
+    open: which === p,
+    onOpenChange: (o: boolean) => setWhich(o ? p : which === p ? null : which),
+  });
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
-      <SortBar
-        columns={columns}
-        sort={sort}
-        setSort={setSort}
-        {...pane("sort")}
-      />
+      <SortBar columns={columns} sort={sort} setSort={setSort} {...pane("sort")} />
       <FilterBar
         columns={columns}
         rules={rules}
@@ -655,19 +680,48 @@ export function ViewBar({
         {...pane("filter")}
       />
 
-      {groupByColumn && clearGroupBy && (
+      {groupByColumn && (
         <button
           type="button"
           onClick={clearGroupBy}
-          title="Stop grouping"
-          className={cn(CHIP, "bg-primary/15 text-primary")}
+          disabled={!clearGroupBy}
+          title={clearGroupBy && "Stop grouping"}
+          className={cn(CHIP, "bg-primary/15 text-foreground")}
         >
           <AnimatedLucide name={columnIconName(groupByColumn) as never} size={14} />
           Grouped by {groupByColumn.label}
-          <X className="size-3" />
+          {clearGroupBy && <X className="size-3" />}
         </button>
       )}
 
+      {onReset && (
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onReset}
+            disabled={saving}
+            className={cn(
+              CHIP,
+              "text-[var(--muted-foreground)] hover:bg-accent hover:text-foreground disabled:opacity-60",
+            )}
+          >
+            Reset
+          </button>
+          {onSave && (
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={saving}
+              className={cn(
+                CHIP,
+                "text-primary hover:bg-primary/10 disabled:opacity-60 dark:text-indigo-200",
+              )}
+            >
+              {saving ? "Saving…" : "Save for everyone"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -106,8 +106,6 @@ export default function DataCatalogueDemo() {
           action: { label: "Add", doneLabel: "Added", icon: <ShoppingBag className="size-3.5" />, onClick: () => setBasket((n) => n + 1) },
         }}
         rowClassName={(row) => ((row.stock as number) === 0 && !(row.incoming as number) ? "opacity-60" : undefined)}
-        pageSize={24}
-        paginated
         searchable
         exportable="gear"
         bulkActions={{

@@ -1,147 +1,93 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { ClipboardList, ChevronLeft, ChevronRight, ChevronDown, ChevronRight as ChevronRightIcon, KanbanSquare, LayoutGrid, List, Table2, type LucideIcon } from "lucide-react";
-import { BoardView, GalleryView, ListView, type Layout } from "./components/Views";
-import { CatalogueGrid } from "./components/CatalogueGrid";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ClipboardList } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "./shims";
 import { cn } from "@/lib/utils";
-import { TABLE_PAGE_SIZE } from "./shims";
-import { operatorsFor, type ColumnDef, type ColumnType, type DataTableProps } from "./types";
-import { useDataTable } from "./useDataTable";
+import { EmptyState } from "./shims";
+import {
+  FIRST_VIEW,
+  operatorsFor,
+  type ColumnDef,
+  type ColumnType,
+  type DataTableProps,
+  type Layout,
+  type SavedView,
+} from "./types";
+import { sameColumns, useDataTable, useSteady, useSteadyCallback } from "./useDataTable";
+import { useViews, viewLink } from "./useViews";
+import { fullOrder, ownView } from "./view";
+import type { Row } from "./rows";
+import { BoardView, GalleryView, ListView } from "./components/Views";
+import { CatalogueGrid } from "./components/CatalogueGrid";
 import { Toolbar } from "./components/Toolbar";
 import { ScrollRail } from "./components/ScrollRail";
 import { ViewBar } from "./components/ViewBar";
+import { LAYOUT_CHOICES, VIEW_NAME_MAX, ViewTabs } from "./components/ViewTabs";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
-import { CellRenderer } from "./components/CellRenderer";
-import { COLUMN_TYPE_REGISTRY } from "./columnTypes";
-import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
-import { readImport } from "./importRows";
 import { FooterCell } from "./components/FooterCell";
+import {
+  BOX_HEIGHT,
+  FROZEN,
+  TableBody,
+  TICK_WIDTH,
+  useColumnWindow,
+  widthStyle,
+  widthVar,
+  type RowActions,
+} from "./components/TableBody";
+import { readImport } from "./importRows";
+import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
 
-const ROW_HEIGHT = 44;
-/**
- * How many rows a single group renders before it stops.
- *
- * Grouped rows are deliberately not virtualised — the group headers stick
- * under the column header as you scroll, and absolutely-positioned virtual
- * rows cannot do that. Ungrouped, the virtualiser bounds the DOM whatever the
- * row count; grouped, this does, and each group offers to show the rest.
- */
-const GROUP_ROW_CAP = 200;
-const OVERSCAN = 5;
 const DEFAULT_WIDTH = 150;
 const ACTIONS_WIDTH = 80;
+const MIN_WIDTH = 80;
+const NO_TICKS: ReadonlySet<string> = new Set();
 
-function getColWidth(
-  col: { key: string; type: string; width?: number },
-  columnWidths: Record<string, number>
-): number {
-  return columnWidths[col.key] ?? col.width ?? (col.type === "actions" ? ACTIONS_WIDTH : DEFAULT_WIDTH);
-}
+const canGroup = (c: ColumnDef) =>
+  c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type);
 
-// --- Pagination controls ---
-
-function getPageNumbers(current: number, total: number): (number | "...")[] {
-  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
-  if (current <= 3) return [1, 2, 3, 4, "...", total];
-  if (current >= total - 2) return [1, "...", total - 3, total - 2, total - 1, total];
-  return [1, "...", current - 1, current, current + 1, "...", total];
-}
-
-function PaginationControls({
-  page,
-  totalPages,
-  totalRows,
-  knownTotal,
-  perPage,
-  onPageChange,
-}: {
-  page: number;
-  totalPages: number;
-  totalRows: number;
-  knownTotal?: number;
-  perPage: number;
-  onPageChange: (p: number) => void;
-}) {
-  const start = (page - 1) * perPage + 1;
-  const end = Math.min(page * perPage, totalRows);
-  const pages = getPageNumbers(page, totalPages);
-
-  return (
-    <div className="flex items-center justify-between px-1 py-3 text-sm">
-      <span className="text-xs text-[var(--muted-foreground)]">
-        Showing {start}–{end} of {Math.max(totalRows, knownTotal ?? 0).toLocaleString("en")} rows
-      </span>
-      <div className={cn("flex items-center gap-1", totalPages < 2 && "hidden")}>
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-          className={cn(
-            "p-1.5 rounded-md transition-colors",
-            page <= 1
-              ? "text-[var(--muted-foreground)] opacity-40 cursor-not-allowed"
-              : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
-          )}
-          title="Previous page"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-
-        {pages.map((p, i) =>
-          p === "..." ? (
-            <span key={`ellipsis-${i}`} className="px-1 text-xs text-[var(--muted-foreground)]">...</span>
-          ) : (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onPageChange(p)}
-              className={cn(
-                "min-w-[28px] h-7 px-1.5 text-xs font-medium rounded-md transition-colors",
-                p === page
-                  // Was text-white, which vanished against a light page.
-                  ? "bg-primary/15 text-primary"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
-              )}
-            >
-              {p}
-            </button>
-          )
-        )}
-
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
-          className={cn(
-            "p-1.5 rounded-md transition-colors",
-            page >= totalPages
-              ? "text-[var(--muted-foreground)] opacity-40 cursor-not-allowed"
-              : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]"
-          )}
-          title="Next page"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+const widthOf = (col: ColumnDef, chosen: Record<string, number>) =>
+  Math.max(
+    MIN_WIDTH,
+    chosen[col.key] ?? col.width ?? (col.type === "actions" ? ACTIONS_WIDTH : DEFAULT_WIDTH),
   );
-}
 
-// --- Main DataTable ---
+/** Says, read only, what the shared view does, so a hidden filter is never a secret . */
+function lockedSummary(
+  columns: ColumnDef[],
+  sort: { key: string; dir: "asc" | "desc" }[],
+  rules: { key: string }[],
+  groupBy: string | null,
+): string {
+  // A column this person does not have is left out: its name may be restricted, and it does nothing here.
+  const labels = (keys: string[]) =>
+    [...new Set(keys)].flatMap((k) => columns.find((c) => c.key === k)?.label ?? []).join(", ");
+  const [sorted, filtered, grouped] = [
+    labels(sort.map((s) => s.key)),
+    labels(rules.map((r) => r.key)),
+    labels(groupBy ? [groupBy] : []),
+  ];
+  const parts = [
+    sorted && `sorted by ${sorted}`,
+    filtered && `filtered on ${filtered}`,
+    grouped && `grouped by ${grouped}`,
+  ].filter(Boolean);
+  return parts.length ? `Your team's shared view: ${parts.join(", ")}.` : "";
+}
 
 export function DataTable({
-  columns,
+  allow,
+  views: savedViews,
+  onViewChange,
+  columns: givenColumns,
   data,
   onRowClick,
   onEdit,
   titleKey,
   viewId,
-  rowId = (row) => String(row.id ?? ""),
+  rowId: givenRowId = (row) => String(row.id ?? ""),
   rowClassName,
   onColumnsChange,
   canChangeType = true,
@@ -154,193 +100,204 @@ export function DataTable({
   below,
   knownTotal,
   noTotals,
-  filterId,
   defaultRules,
   loading = false,
   emptyState,
   searchable = true,
-  paginated: pagedByDefault = true,
   frozenFirstColumn = false,
   exportable,
   onImport,
   bulkActions,
-  pageSize = TABLE_PAGE_SIZE,
-  view,
-  groupBy: outerGroup,
-  layouts: layoutsProp,
+  view: pageView,
+  groupBy: pageGroup,
+  layouts: givenLayouts,
   cards,
   catalogue,
 }: DataTableProps) {
-  const layouts: Layout[] | undefined = layoutsProp ?? (catalogue ? (catalogue.defaultView === "table" ? ["table", "gallery"] : ["gallery", "table"]) : undefined);
-  // Seeded from the prop and then owned here, so "rows per page" in the menu
-  // is a live setting rather than something only the consumer can change.
-  // the choice is kept per table in this browser; 0 = All (no pages). A page that shows everything by
-  // default (paginated={false}) still offers it.
-  const rowsKey = `fn-view:${viewId ?? "table"}:rows`;
-  const [rowsChoice, setRowsChoice] = useState<number | null>(null);
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem(rowsKey);
-      if (v != null) setRowsChoice(Number(v));
-    } catch {
-      /* unreadable: keep the default */
-    }
-  }, [rowsKey]);
-  const rowsPerPage = rowsChoice || pageSize;
-  const paginated = rowsChoice == null ? pagedByDefault : rowsChoice > 0;
-  const setRowsPerPage = (n: number) => {
-    setRowsChoice(n);
-    try { localStorage.setItem(rowsKey, String(n)); } catch { /* private mode */ }
+  const columns = useSteady(givenColumns, sameColumns);
+  const rowId = useSteadyCallback(givenRowId);
+  // Without editView the person sees the shared views as they are, and nothing kept in
+  // this browser applies. Without export there is no download, print or copy.
+  const locked = allow ? !allow.editView : false;
+  const canExport = allow ? allow.export : exportable !== false;
+
+  const firstGroup = (
+    columns.find((c) => canGroup(c) && (c.type === "select" || c.type === "status")) ??
+    columns.find(canGroup)
+  )?.key;
+  const layouts: Layout[] | undefined =
+    givenLayouts ??
+    (catalogue
+      ? catalogue.defaultView === "table"
+        ? ["table", "gallery"]
+        : ["gallery", "table"]
+      : savedViews
+        ? (["table", "board", "gallery", "list"] as const).filter(
+            (l) => l !== "board" || firstGroup,
+          )
+        : undefined);
+
+  // --- Views ---
+  const tableId = viewId ?? "table";
+  const named = useViews(tableId, savedViews, onViewChange);
+  const viewKey = named.active?.key ?? FIRST_VIEW;
+  const config = named.active?.config;
+  const rulesText = JSON.stringify(defaultRules);
+  const own = useMemo(
+    () => ownView(columns, { rules: defaultRules }),
+    [columns, rulesText], // eslint-disable-line react-hooks/exhaustive-deps -- compared by what the rules say
+  );
+  const base = useMemo(
+    () => (config ? { ...config, order: fullOrder(config.order, columns) } : own),
+    [config, own, columns],
+  );
+  const state = useDataTable({
+    columns,
+    data,
+    base,
+    draftId: locked || !viewId ? null : `${viewId}~${viewKey}`,
+    scope: viewKey,
+    rowId,
+    pageGroup,
+  });
+  const { view, rows } = state;
+  const layoutFrom = (l: Layout | null): Layout =>
+    l && layouts?.includes(l) ? l : (layouts?.[0] ?? "table");
+  const layout = layoutFrom(view.layout);
+  const isTable = layout === "table";
+
+  const canChangeViews = !locked && !!savedViews && !!onViewChange;
+  const saveForEveryone = async () => {
+    const { active } = named;
+    if (!active) return;
+    if (await named.change({ do: "save", ...active, config: view })) state.reset();
   };
+  const tabs =
+    named.active && (canChangeViews || named.views.length > 1) ? (
+      <ViewTabs
+        views={named.views}
+        active={named.active}
+        layoutOf={(v: SavedView) =>
+          v.key === viewKey ? layout : layoutFrom(v.config?.layout ?? null)
+        }
+        layouts={layouts ?? ["table"]}
+        onShow={named.show}
+        linkTo={(key) => viewLink(tableId, key)}
+        busy={named.busy}
+        edit={
+          canChangeViews
+            ? {
+                change: named.change,
+                add: (name, l) =>
+                  named.change({ do: "add", name, config: { ...ownView(columns), layout: l } }),
+                duplicate: () =>
+                  named.change({
+                    do: "add",
+                    name: `${named.active!.name.slice(0, VIEW_NAME_MAX - 5)} copy`,
+                    config: view,
+                  }),
+              }
+            : undefined
+        }
+      />
+    ) : null;
+
+  // --- Board, gallery and list ---
+  const titleColumn =
+    columns.find((c) => c.key === titleKey) ??
+    columns.find((c) => c.type === "title") ??
+    columns[0];
+  const cardable = columns.filter((c) => c.type !== "actions" && c.key !== titleColumn?.key);
+  const cardKeys =
+    view.card ??
+    cards?.fields ??
+    cardable
+      .filter((c) => !c.hidden)
+      .slice(0, 3)
+      .map((c) => c.key);
+  const cardShown = new Set(cardKeys);
+  const boardKey = columns.some((c) => c.key === view.board && canGroup(c))
+    ? view.board
+    : firstGroup;
+  const boardColumn = columns.find((c) => c.key === boardKey);
+  const viewParts = layouts
+    ? {
+        layout:
+          layouts.length > 1
+            ? {
+                value: layout,
+                options: layouts.map((l) => ({ value: l, ...LAYOUT_CHOICES[l] })),
+                onChange: (v: string) => state.set({ layout: v as Layout }),
+              }
+            : undefined,
+        group:
+          layout === "board"
+            ? {
+                value: boardKey ?? null,
+                options: columns.filter(canGroup).map((c) => ({ value: c.key, label: c.label })),
+                onChange: (v: string | null) => v && state.set({ board: v }),
+                hideEmpty: view.hideEmpty,
+                onHideEmpty: (hideEmpty: boolean) => state.set({ hideEmpty }),
+                always: true,
+              }
+            : undefined,
+        card: !isTable
+          ? {
+              items: cardable.map((c) => ({
+                key: c.key,
+                label: c.label,
+                on: cardShown.has(c.key),
+              })),
+              onToggle: (k: string) =>
+                state.set({
+                  card: cardShown.has(k) ? cardKeys.filter((x) => x !== k) : [...cardKeys, k],
+                }),
+            }
+          : undefined,
+      }
+    : pageView;
 
   /**
-   * Which panel the toolbar just asked for.
-   *
-   * The panels live on the chips in the bar below, and a chip does not exist
-   * until its first rule does — so the toolbar's icons create that first entry
-   * and name the panel, which then opens as it appears.
+   * Which panel the toolbar just asked for. The panels hang on the chips in the bar below, which
+   * may not exist yet, so the request waits one render and is then used up.
    */
-  const [openPanel, setOpenPanel] = useState<{ panel: "sort" | "filter"; n: number; toggle?: boolean } | null>(null);
+  const [openPanel, setOpenPanel] = useState<{
+    panel: "sort" | "filter";
+    n: number;
+    toggle?: boolean;
+  } | null>(null);
   const askSeq = useRef(0);
-  const askFor = (panel: "sort" | "filter", toggle = false) => setOpenPanel({ panel, n: (askSeq.current += 1), toggle });
-  // A request is used once. Left standing, it reopened that panel whenever its
-  // chip next appeared — say a sort added later from a column's menu.
+  const askFor = (panel: "sort" | "filter", toggle = false) =>
+    setOpenPanel({ panel, n: (askSeq.current += 1), toggle });
   useEffect(() => {
     if (openPanel) setOpenPanel(null);
   }, [openPanel]);
 
-  /** Start a filter on one column, from wherever the request came from. */
+  /** Start a filter on one column, from its own menu. */
   const filterColumn = (key: string) => {
     const column = columns.find((c) => c.key === key);
     if (!column) return;
-    state.setRules([
-      ...state.rules,
-      {
-        id: `r${Date.now().toString(36)}${state.rules.length}`,
-        key,
-        op: operatorsFor(column.type)[0]!.value,
-        value: "",
-      },
-    ]);
+    const id = `r${Date.now().toString(36)}${view.rules.length}`;
+    state.set({
+      rules: [...view.rules, { id, key, op: operatorsFor(column.type)[0]!.value, value: "" }],
+    });
     askFor("filter");
   };
 
-  const state = useDataTable(columns, data, {
-    viewId,
-    pageSize: rowsPerPage,
-    paginated,
-    rowId,
-    filterId,
-    defaultRules,
-  });
-  // a page that sets its own group-by (shared with its board) leads; the table follows it
-  useEffect(() => {
-    if (outerGroup !== undefined && outerGroup !== state.groupBy) state.setGroupBy(outerGroup);
-  }, [outerGroup]); // eslint-disable-line react-hooks/exhaustive-deps
+  // --- Changes to the columns themselves, offered only when the page has somewhere to keep them ---
+  const editColumn =
+    onColumnsChange && !locked
+      ? (key: string, part: (col: ColumnDef) => Partial<ColumnDef>) =>
+          onColumnsChange(columns.map((c) => (c.key === key ? { ...c, ...part(c) } : c)))
+      : undefined;
 
-  // the view's layout (Table / Board / Gallery / List), its board group, hide empty groups and the
-  // properties its cards show, kept in this browser per table
-  const keep = <T,>(k: string, start: T): [T, (v: T) => void] => {
-    const id = `fn-view:${viewId ?? "table"}:${k}`;
-    // seeded from the default so the server and the first browser render agree; the saved choice applies after mount
-    const [v, setV] = useState<T>(start);
-    useEffect(() => {
-      try {
-        const raw = localStorage.getItem(id);
-        if (raw != null) setV(JSON.parse(raw) as T);
-      } catch {
-        /* unreadable: keep the default */
-      }
-    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-    return [v, (n: T) => { setV(n); try { localStorage.setItem(id, JSON.stringify(n)); } catch { /* private mode */ } }];
-  };
-  const canGroup = (c: ColumnDef) => c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type);
-  const [layoutRaw, setLayout] = keep<Layout>("layout", layouts?.[0] ?? "table");
-  const layout: Layout = layouts?.includes(layoutRaw) ? layoutRaw : layouts?.[0] ?? "table";
-  const isTable = layout === "table";
-  const firstGroup = columns.find((c) => canGroup(c) && (c.type === "select" || c.type === "status"))?.key ?? columns.find(canGroup)?.key ?? "";
-  const [boardRaw, setBoard] = keep<string>("board", firstGroup);
-  const boardKey = columns.some((c) => c.key === boardRaw && canGroup(c)) ? boardRaw : firstGroup;
-  const [hideEmpty, setHideEmpty] = keep<boolean>("hide-empty", false);
-  const titleColumn = columns.find((c) => c.key === titleKey) ?? columns.find((c) => c.type === "title") ?? columns[0];
-  const cardable = columns.filter((c) => c.type !== "actions" && c.key !== titleColumn?.key);
-  const [cardFields, setCardFields] = keep<string[]>("card", cards?.fields ?? cardable.filter((c) => !c.hidden).slice(0, 3).map((c) => c.key));
-  const cardShown = new Set(cardFields);
-  const LAYOUT_CHOICES: Record<Layout, { label: string; icon: LucideIcon }> = { table: { label: "Table", icon: Table2 }, board: { label: "Board", icon: KanbanSquare }, gallery: { label: "Gallery", icon: LayoutGrid }, list: { label: "List", icon: List } };
-  const viewParts = layouts
-    ? {
-        layout: { value: layout, options: layouts.map((l) => ({ value: l, ...LAYOUT_CHOICES[l] })), onChange: (v: string) => setLayout(v as Layout) },
-        group:
-          layout === "board"
-            ? { value: boardKey, options: columns.filter(canGroup).map((c) => ({ value: c.key, label: c.label })), onChange: (v: string | null) => v && setBoard(v), hideEmpty, onHideEmpty: setHideEmpty, always: true }
-            : undefined,
-        card: !isTable ? { items: cardable.map((c) => ({ key: c.key, label: c.label, on: cardShown.has(c.key) })), onToggle: (k: string) => setCardFields(cardShown.has(k) ? cardFields.filter((x) => x !== k) : [...cardFields, k]) } : undefined,
-      }
-    : view;
-
+  // --- Widths ---
+  const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const footerViewportRef = useRef<HTMLDivElement>(null);
-
-  /** Keeps the totals row lined up with the columns above it. */
-  const syncFooterScroll = () => {
-    const viewport = footerViewportRef.current;
-    if (viewport && scrollRef.current) {
-      viewport.scrollLeft = scrollRef.current.scrollLeft;
-    }
-  };
-
-  // Both edit the column list rather than the view, so they exist only when
-  // the consumer has somewhere to keep the result.
-  const onRename = onColumnsChange
-    ? (key: string, label: string) =>
-        onColumnsChange(columns.map((c) => (c.key === key ? { ...c, label } : c)))
-    : undefined;
-
-  const onSetIcon = onColumnsChange
-    ? (key: string, icon: string | undefined) =>
-        onColumnsChange(columns.map((c) => (c.key === key ? { ...c, icon } : c)))
-    : undefined;
-
-  const onSetIdPrefix = onColumnsChange
-    ? (key: string, idPrefix: string) =>
-        onColumnsChange(columns.map((c) => (c.key === key ? { ...c, idPrefix } : c)))
-    : undefined;
-
-  const onChangeType = onColumnsChange && canChangeType
-    ? (key: string, type: ColumnType) =>
-        onColumnsChange(
-          columns.map((c) =>
-            c.key === key
-              ? // A filter written against the old type rarely means anything
-                // under the new one, and an aggregate over what is now text
-                // means nothing at all.
-                { ...c, type, aggregate: type === "number" ? c.aggregate : undefined }
-              : c,
-          ),
-        )
-    : undefined;
-  // Sprint 4.3 — first non-actions column key (used by both the header
-  // row and the body for the freeze styling).
-  const frozenKey = frozenFirstColumn
-    ? state.orderedColumns.find((c) => c.type !== "actions")?.key ?? null
-    : null;
-
-  const virtualizer = useVirtualizer({
-    count: state.paginatedData.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: OVERSCAN,
-  });
-
-  // Section J7 polish — extra leading column for bulk-action checkboxes.
-  const showSelectionCol = !!bulkActions;
-  const SELECTION_COL_WIDTH = 36;
-
-  const fixedWidth = state.orderedColumns.reduce((sum, col) => {
-    return sum + getColWidth(col, state.columnWidths);
-  }, showSelectionCol ? SELECTION_COL_WIDTH : 0);
-
-  // on a wide screen the room left over goes to the columns that grow, so their text is not cut
+  const footerRef = useRef<HTMLDivElement>(null);
+  const shownColumns = state.shownColumns;
+  const ticking = bulkActions ? TICK_WIDTH : 0;
+  // On a wide screen the room left over goes to the columns that grow, so their text is not cut.
   const [boxWidth, setBoxWidth] = useState(0);
   useEffect(() => {
     const el = scrollRef.current;
@@ -348,115 +305,130 @@ export function DataTable({
     const watch = new ResizeObserver(() => setBoxWidth(el.clientWidth));
     watch.observe(el);
     return () => watch.disconnect();
-  }, [state.viewType]);
-  const growing = state.orderedColumns.filter((c) => c.grow && state.columnWidths[c.key] == null);
-  const extra = growing.length ? Math.max(0, Math.floor((boxWidth - fixedWidth) / growing.length)) : 0;
-  const shownColumns = extra
-    ? state.orderedColumns.map((c) => (growing.includes(c) ? { ...c, width: getColWidth(c, state.columnWidths) + extra } : c))
-    : state.orderedColumns;
-  const totalMinWidth = fixedWidth + extra * growing.length;
-
-  // Section J7 polish — per-row checkbox cell.
-  const renderRowCheckbox = (id: string) => {
-    if (!showSelectionCol) return null;
-    return (
-      <div
-        className="shrink-0 flex items-center justify-center px-2 border-r border-[var(--border)]"
-        style={{ width: SELECTION_COL_WIDTH }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Checkbox
-          aria-label="Select row"
-          checked={state.selectedIds.has(id)}
-          onCheckedChange={() => state.toggleSelected(id)}
-          animateIn={false}
-        />
-      </div>
-    );
-  };
-
-  const clickable = typeof onRowClick === "function";
-
-  // Tri-state: a dash when only some of the rows are ticked, which a plain
-  // boolean cannot say — it would read as "none selected".
-  // Only ticks on rows the person can still see count: a tick hidden by a later search must not be deleted unseen.
-  const tickedInView = state.processedData.filter((r) => state.selectedIds.has(rowId(r)));
-  const selectedInView = tickedInView.length;
-  const viewSelection: boolean | "indeterminate" =
-    selectedInView === 0 ? false : selectedInView === state.processedData.length ? true : "indeterminate";
-
-  // Groups the user has asked to see in full, past GROUP_ROW_CAP.
-  const [shownInFull, setShownInFull] = useState<Set<string>>(new Set());
-
+  }, [isTable]);
+  const { widths, total } = useMemo(() => {
+    const fixed = shownColumns.map((c) => widthOf(c, view.widths));
+    const sum = fixed.reduce((a, b) => a + b, ticking);
+    const growing = shownColumns.filter((c) => c.grow && view.widths[c.key] == null).length;
+    const extra = growing ? Math.max(0, Math.floor((boxWidth - sum) / growing)) : 0;
+    return {
+      widths: fixed.map((w, i) =>
+        shownColumns[i]!.grow && view.widths[shownColumns[i]!.key] == null ? w + extra : w,
+      ),
+      total: sum + extra * growing,
+    };
+  }, [shownColumns, view.widths, boxWidth, ticking]);
+  const widthVars = useMemo(
+    () =>
+      ({
+        ...Object.fromEntries(widths.map((w, i) => [widthVar(i), `${w}px`])),
+        "--wt": `${total}px`,
+      }) as CSSProperties,
+    [widths, total],
+  );
   /**
-   * One row's cells. Shared by the grouped and virtualised bodies, which
-   * otherwise held the same forty lines twice and drifted apart.
+   * While the edge is dragged only that column's own cells are touched, straight in the page: about
+   * twenty of them. The view changes once, when it is let go.
    */
-  const renderCells = (row: Record<string, unknown>) => (
-    <>
-      {renderRowCheckbox(rowId(row))}
-      {shownColumns.map((col) => {
-        const w = getColWidth(col, state.columnWidths);
-        const value = row[col.key];
-        const isEditable = (col.editable ?? COLUMN_TYPE_REGISTRY[col.type].defaultEditable) && !!onEdit;
-        const isFrozen = frozenKey === col.key;
-        return (
-          <div
-            key={col.key}
-            data-col-key={col.key}
-            // overflow-hidden is what stops a cell writing into its
-            // neighbour. Without it a wide value — a file chip, a long link —
-            // simply carries on past the column edge and lands on top of the
-            // next column's text, which is what "wrap" appeared to be
-            // breaking: the wrapping was fine, the containment was missing.
-            className="shrink-0 overflow-hidden border-r border-[var(--border)] px-3 py-2.5 text-[var(--foreground)] last:border-r-0"
-            style={{
-              width: w,
-              minWidth: 80,
-              ...(isFrozen
-                ? {
-                    position: "sticky",
-                    left: 0,
-                    zIndex: 5,
-                    background: "var(--background)",
-                    boxShadow: "inset -1px 0 0 var(--border)",
-                  }
-                : {}),
-            }}
-          >
-            <CellRenderer
-              column={col}
-              value={value}
-              row={row}
-              isWrapped={state.wrapColumns.has(col.key)}
-              onEdit={isEditable && onEdit ? (newValue) => onEdit(rowId(row), col.key, newValue) : undefined}
-              onRowClick={clickable ? onRowClick! : undefined}
-              isTitleColumn={titleKey ? col.key === titleKey : col.type === "title"}
-            />
-          </div>
-        );
-      })}
-    </>
+  const resize = useSteadyCallback((index: number, width: number, done: boolean) => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const next = Math.max(MIN_WIDTH, width);
+    const cells = grid.querySelectorAll<HTMLElement>(`[data-col="${index}"]`);
+    for (const cell of cells) cell.style.width = done ? `var(${widthVar(index)})` : `${next}px`;
+    if (done) state.setColumnWidth(shownColumns[index]!.key, next);
+  });
+  const wrapped = useMemo(() => new Set(view.wrap), [view.wrap]);
+  const windowed = useColumnWindow(scrollRef, widths, wrapped.size > 0 || !isTable);
+  const frozen = frozenFirstColumn && shownColumns[0]?.type !== "actions";
+
+  // --- What a row can do: the same functions for the life of the table ---
+  const open = useSteadyCallback((row: Row) => onRowClick?.(row));
+  const edit = useSteadyCallback((id: string, key: string, value: unknown) => {
+    void onEdit?.(id, key, value);
+  });
+  const canOpen = typeof onRowClick === "function";
+  const canEdit = !!onEdit;
+  const canTick = !!bulkActions;
+  const actions = useMemo<RowActions>(
+    () => ({
+      open: canOpen ? open : undefined,
+      edit: canEdit ? edit : undefined,
+      tick: canTick ? state.toggleTicked : undefined,
+    }),
+    [canOpen, canEdit, canTick, open, edit, state.toggleTicked],
   );
 
-  // Any column with a calculation chosen, plus room to choose one: the
-  // row is always there for a numeric table so there is somewhere to click.
-  const hasFooter =
-    !noTotals &&
-    (state.orderedColumns.some((c) => state.aggregates[c.key]) ||
-      state.orderedColumns.some((c) => c.type === "number"));
+  const { tickedRows } = state;
+  const allTicked: boolean | "indeterminate" =
+    tickedRows.length === 0 ? false : tickedRows.length === rows.length ? true : "indeterminate";
 
-  const showVirtualized = !loading && state.paginatedData.length > 0;
-  // Grouped rows are rendered whole, not by the page — so the pager, which
-  // would sit underneath claiming "showing 1–25 of 1000", is hidden with them.
-  const showPagination =
-    paginated && !state.groupBy && state.processedData.length > 0;
+  const exportName =
+    typeof exportable === "string"
+      ? exportable
+      : (viewId ?? "export").replace(/^sh-/, "").split(":")[0]!;
+  const exportRows = (format: "xlsx" | "csv" | "pdf" | "copy" | "json") => {
+    const cols = shownColumns.filter((c) => c.type !== "actions");
+    const list = tickedRows.length ? tickedRows : rows;
+    if (format === "xlsx") return downloadXlsx(list, cols, exportName);
+    if (format === "json") return downloadJson(list, cols, exportName);
+    if (format === "pdf") return printRows(list, cols, exportName);
+    if (format === "copy") return copyRows(list, cols);
+    return downloadCsv(list, cols, exportName);
+  };
+
+  const deleteTicked = async () => {
+    const ids = tickedRows.map(rowId);
+    if (!ids.length) return;
+    // window.confirm blocks the tab and looks like nothing else in the app; it is only the fallback.
+    const ask =
+      bulkActions!.confirmDelete ??
+      ((count: number) =>
+        window.confirm(
+          `Delete ${count} selected row${count === 1 ? "" : "s"}? This can't be undone.`,
+        ));
+    if (!(await ask(ids.length))) return;
+    await bulkActions!.onDelete!(ids);
+    state.clearTicks();
+  };
+
+  const nothing = emptyState || (
+    <EmptyState
+      icon={<ClipboardList />}
+      title="No data"
+      description={
+        state.search || view.rules.length
+          ? "No items match your search or filters."
+          : "There are no items to display."
+      }
+    />
+  );
+  const cardProps = {
+    rows,
+    columns,
+    titleCol: titleColumn,
+    shown: cardShown,
+    def: cards,
+    rowId,
+    onOpen: actions.open,
+  };
+  // The row is there for any table with numbers, so there is somewhere to choose a total.
+  const hasFooter =
+    !noTotals && shownColumns.some((c) => c.type === "number" || state.totals[c.key] != null);
+  const inAll = Math.max(data.length, knownTotal ?? 0);
 
   return (
     <div>
       {searchable && (
         <Toolbar
-          leading={leading}
+          leading={
+            tabs || leading ? (
+              <>
+                {tabs}
+                {leading}
+              </>
+            ) : undefined
+          }
           beforeTools={beforeTools}
           hideSearch={hideSearch}
           search={state.search}
@@ -466,39 +438,19 @@ export function DataTable({
           }}
           searchOpen={state.searchOpen}
           toggleSearchOpen={state.toggleSearchOpen}
-          allColumns={columns}
-          hiddenColumns={state.hiddenColumns}
-          toggleColumn={state.toggleColumn}
-          columnOrder={state.columnOrder}
-          setColumnOrder={state.setColumnOrder}
-          hasSort={sortButton ? sortButton.active : state.sort.length > 0}
-          hasFilters={filterButton ? filterButton.active : state.rules.length > 0}
+          allColumns={locked ? undefined : columns}
+          hiddenColumns={locked ? undefined : new Set(view.hidden)}
+          toggleColumn={locked ? undefined : state.toggleColumn}
+          columnOrder={view.order}
+          hasSort={sortButton ? sortButton.active : view.sort.length > 0}
+          hasFilters={filterButton ? filterButton.active : view.rules.length > 0}
           // the icons open (and close) an empty panel; nothing is sorted or filtered until the person adds it
-          onOpenSort={sortButton?.onClick ?? (() => askFor("sort", true))}
-          onOpenFilter={filterButton?.onClick ?? (() => askFor("filter", true))}
-          onExportCsv={
-            exportable
-              ? () => {
-                  const visibleCols = state.orderedColumns.filter((c) => c.type !== "actions");
-                  const filename = typeof exportable === "string" ? exportable : "export";
-                  downloadCsv(tickedInView.length ? tickedInView : state.processedData, visibleCols, filename);
-                }
-              : undefined
+          onOpenSort={locked ? undefined : (sortButton?.onClick ?? (() => askFor("sort", true)))}
+          onOpenFilter={
+            locked ? undefined : (filterButton?.onClick ?? (() => askFor("filter", true)))
           }
-          onExport={
-            exportable === false
-              ? undefined
-              : (fmt) => {
-                  const cols = state.orderedColumns.filter((c) => c.type !== "actions");
-                  const rows = tickedInView.length ? tickedInView : state.processedData;
-                  const name = typeof exportable === "string" ? exportable : (viewId ?? "export").replace(/^sh-/, "").split(":")[0]!;
-                  if (fmt === "xlsx") return downloadXlsx(rows, cols, name);
-                  if (fmt === "json") return downloadJson(rows, cols, name);
-                  if (fmt === "pdf") return printRows(rows, cols, name);
-                  if (fmt === "copy") return copyRows(rows, cols);
-                  return downloadCsv(rows, cols, name);
-                }
-          }
+          onExportCsv={exportable && canExport ? () => exportRows("csv") : undefined}
+          onExport={canExport ? exportRows : undefined}
           onImport={
             onImport
               ? async (src) => {
@@ -508,340 +460,224 @@ export function DataTable({
                 }
               : undefined
           }
-          pageSize={paginated ? rowsPerPage : 0}
-          onPageSizeChange={isTable ? setRowsPerPage : undefined}
-          view={viewParts}
+          view={locked ? undefined : viewParts}
           groupBy={state.groupBy}
-          setGroupBy={state.setGroupBy}
-          selectedCount={bulkActions ? selectedInView : 0}
-          onClearSelection={bulkActions ? () => state.clearSelection() : undefined}
-          onBulkDelete={
-            bulkActions?.onDelete
-              ? async () => {
-                  const ids = tickedInView.map(rowId);
-                  if (ids.length === 0) return;
-                  // window.confirm blocks the tab and looks like nothing else
-                  // in the app; it is only the fallback.
-                  const ask =
-                    bulkActions.confirmDelete ??
-                    ((count: number) =>
-                      window.confirm(
-                        `Delete ${count} selected row${count === 1 ? "" : "s"}? This can't be undone.`,
-                      ));
-                  if (!(await ask(ids.length))) return;
-                  await bulkActions.onDelete!(ids);
-                  state.clearSelection();
-                }
-              : undefined
-          }
+          setGroupBy={locked || pageGroup !== undefined ? undefined : state.setGroupBy}
+          selectedCount={tickedRows.length}
+          onClearSelection={bulkActions ? state.clearTicks : undefined}
+          onBulkDelete={bulkActions?.onDelete ? deleteTicked : undefined}
         />
       )}
 
       {below}
 
-      {/* What is applied to the table right now, and where to change it. */}
-      {state.viewType === "table" && (
+      {locked && (
+        <p className="mb-2 text-xs text-muted-foreground empty:hidden">
+          {lockedSummary(columns, view.sort, view.rules, state.groupBy)}
+        </p>
+      )}
+      {!locked && (
         <ViewBar
           columns={columns}
-          sort={state.sort}
-          setSort={state.setSort}
-          rules={state.rules}
-          setRules={state.setRules}
-          conjunction={state.conjunction}
-          setConjunction={state.setConjunction}
-          groupByColumn={
-            state.groupBy ? columns.find((c) => c.key === state.groupBy) ?? null : null
-          }
-          clearGroupBy={() => state.setGroupBy(null)}
+          sort={view.sort}
+          setSort={(sort) => state.set({ sort })}
+          rules={view.rules}
+          setRules={(rules) => state.set({ rules })}
+          conjunction={view.conjunction}
+          setConjunction={(conjunction) => state.set({ conjunction })}
+          groupByColumn={isTable ? state.groupColumn : null}
+          clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
           openPanel={openPanel}
-          onAskFilter={() => askFor("filter")}
+          onReset={state.changed ? state.reset : undefined}
+          onSave={state.changed && canChangeViews ? saveForEveryone : undefined}
+          saving={named.busy}
         />
       )}
+      {named.problem && (
+        <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+          {named.problem}
+        </p>
+      )}
 
-      {/* Section J6 — Kanban / Calendar branches. Both consume the
-          processedData (post-filter, post-sort) so search + filters apply
-          identically across views. */}
-      {/* Single scroll owner — only rendered for the table view. */}
-      {/* Board / Gallery / List draw the same rows (after search, filter and sort) */}
-      {!isTable && (
-        state.processedData.length === 0 ? (
-          emptyState || <EmptyState icon={<ClipboardList />} title="No data" description={state.search || state.hasActiveFilters ? "No items match your search or filters." : "There are no items to display."} />
-        ) : layout === "board" && boardKey ? (
-          <BoardView rows={state.processedData} columns={columns} titleCol={titleColumn} groupKey={boardKey} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} hideEmpty={hideEmpty} />
+      {/* Board, gallery and list draw the same rows, after search, filter and sort. */}
+      {!isTable &&
+        (rows.length === 0 ? (
+          nothing
+        ) : layout === "board" && boardColumn ? (
+          <BoardView {...cardProps} groupCol={boardColumn} hideEmpty={view.hideEmpty} />
         ) : layout === "list" ? (
-          <ListView rows={state.processedData} columns={columns} titleCol={titleColumn} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} />
+          <ListView {...cardProps} />
         ) : catalogue ? (
           <CatalogueGrid
             // a new filter replays the entrance rather than leaving old cards in place
-            key={state.processedData.length}
-            rows={state.processedData}
+            key={rows.length}
+            rows={rows}
             columns={columns}
             def={catalogue}
             titleKey={titleKey}
             rowId={rowId}
             rowClassName={rowClassName}
-            onRowClick={onRowClick ?? undefined}
-            selectedIds={bulkActions ? state.selectedIds : undefined}
-            onToggle={bulkActions ? state.toggleSelected : undefined}
+            onRowClick={actions.open}
+            selectedIds={bulkActions ? state.ticked : undefined}
+            onToggle={actions.tick}
           />
         ) : (
-          <GalleryView rows={state.processedData} columns={columns} titleCol={titleColumn} shown={cardShown} def={cards} rowId={rowId} onOpen={onRowClick ?? undefined} />
-        )
-      )}
+          <GalleryView {...cardProps} />
+        ))}
 
-      {state.viewType === "table" && isTable && (
-      <div
-        ref={scrollRef}
-        onScroll={syncFooterScroll}
-        className={cn(
-          "no-native-scrollbar w-full border border-[var(--border)] text-sm overflow-x-auto",
-          // Paged, the body is exactly as tall as its rows, so there is
-          // nothing to scroll vertically and no bar down the side. Unpaged, it
-          // holds the whole result set and has to scroll — the virtualiser
-          // needs a scroll container to measure against.
-          paginated ? "overflow-y-hidden" : "overflow-y-auto",
-          hasFooter ? "rounded-t-lg border-b-0" : "rounded-lg",
-        )}
-        style={{
-          ...(paginated ? {} : { maxHeight: "min(600px, 70vh)" }),
-          minWidth: 0,
-        }}
-      >
-        <div style={{ minWidth: totalMinWidth }}>
-          {/* Sticky header */}
-          <ColumnHeaderRow
-            selectionHeader={
-              showSelectionCol ? (
-                <div
-                  className="shrink-0 flex items-center justify-center px-2 border-r border-[var(--border)]"
-                  style={{ width: SELECTION_COL_WIDTH }}
-                >
-                  <Checkbox
-                    aria-label="Select all"
-                    checked={viewSelection}
-                    onCheckedChange={() => (viewSelection === true ? state.clearSelection() : state.selectAllInView())}
-                    animateIn={false}
-                  />
-                </div>
-              ) : undefined
-            }
-            columns={shownColumns}
-            sort={state.sort}
-            toggleSort={state.toggleSort}
-            rules={state.rules}
-            onFilterColumn={filterColumn}
-            columnConfigOpen={state.columnConfigOpen}
-            openColumnConfig={state.openColumnConfig}
-            closeColumnConfig={state.closeColumnConfig}
-            toggleColumn={state.toggleColumn}
-            wrapColumns={state.wrapColumns}
-            toggleWrap={state.toggleWrap}
-            columnWidths={state.columnWidths}
-            setColumnWidth={state.setColumnWidth}
-            setColumnOrder={state.setColumnOrder}
-            columnOrder={state.columnOrder}
-            frozenFirstColumn={frozenFirstColumn}
-            bodyRef={scrollRef}
-            groupBy={state.groupBy}
-            setGroupBy={state.setGroupBy}
-            onRename={onRename}
-            onChangeType={onChangeType}
-            onSetIcon={onSetIcon}
-            onSetIdPrefix={onSetIdPrefix}
-          />
-
-          {/* Body */}
-          {loading ? (
-            <div>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={`skeleton-${i}`} className="flex border-t border-[var(--border)]">
-                  {showSelectionCol && (
-                    <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
-                  )}
-                  {shownColumns.map((col) => {
-                    const w = getColWidth(col, state.columnWidths);
-                    return (
-                      <div key={col.key} className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0" style={{ width: w }}>
+      {isTable && (
+        <div ref={gridRef} style={widthVars}>
+          <div
+            ref={scrollRef}
+            onScroll={() => {
+              // The totals sit below the rows, so their sideways place follows the rows'.
+              if (footerRef.current) footerRef.current.scrollLeft = scrollRef.current!.scrollLeft;
+            }}
+            className={cn(
+              "no-native-scrollbar w-full min-w-0 overflow-auto overscroll-x-contain border border-[var(--border)] text-sm",
+              hasFooter ? "rounded-t-lg border-b-0" : "rounded-lg",
+            )}
+            style={{ maxHeight: BOX_HEIGHT }}
+          >
+            <div
+              role="table"
+              aria-label={named.active?.name ?? "Rows"}
+              aria-rowcount={rows.length + 1}
+              aria-colcount={shownColumns.length}
+              style={{ minWidth: "var(--wt)" }}
+            >
+              <ColumnHeaderRow
+                selectionHeader={
+                  bulkActions ? (
+                    <div
+                      role="columnheader"
+                      className="flex shrink-0 items-center justify-center border-r border-[var(--border)] px-2"
+                      style={{ width: TICK_WIDTH }}
+                    >
+                      <Checkbox
+                        aria-label="Select all"
+                        checked={allTicked}
+                        onCheckedChange={allTicked === true ? state.clearTicks : state.tickAll}
+                        animateIn={false}
+                      />
+                    </div>
+                  ) : undefined
+                }
+                columns={shownColumns}
+                widths={widths}
+                sort={view.sort}
+                toggleSort={state.toggleSort}
+                rules={view.rules}
+                onFilterColumn={filterColumn}
+                toggleColumn={state.toggleColumn}
+                wrapped={wrapped}
+                toggleWrap={state.toggleWrap}
+                onResize={resize}
+                setColumnOrder={(order) => state.set({ order })}
+                columnOrder={view.order}
+                frozen={frozen}
+                locked={locked}
+                bodyRef={scrollRef}
+                groupBy={state.groupBy}
+                setGroupBy={state.setGroupBy}
+                onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
+                onChangeType={
+                  editColumn && canChangeType
+                    ? (key, type: ColumnType) =>
+                        // A total over what is now text means nothing.
+                        editColumn(key, (c) => ({
+                          type,
+                          aggregate: type === "number" ? c.aggregate : undefined,
+                        }))
+                    : undefined
+                }
+                onSetIcon={editColumn && ((key, icon) => editColumn(key, () => ({ icon })))}
+                onSetIdPrefix={
+                  editColumn && ((key, idPrefix) => editColumn(key, () => ({ idPrefix })))
+                }
+              />
+              {loading ? (
+                Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} role="row" className="flex border-t border-[var(--border)]">
+                    {bulkActions && <div role="cell" style={{ width: TICK_WIDTH }} />}
+                    {shownColumns.map((col, index) => (
+                      <div
+                        key={col.key}
+                        role="cell"
+                        className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0"
+                        style={widthStyle(index)}
+                      >
                         <Skeleton className="h-4 w-3/4" />
                       </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          ) : state.processedData.length === 0 ? (
-            emptyState || (
-              <EmptyState
-                icon={<ClipboardList />}
-                title="No data"
-                description={state.search || state.hasActiveFilters ? "No items match your search or filters." : "There are no items to display."}
-              />
-            )
-          ) : state.groupBy ? (
-            // Sprint 5.5 — grouped render. Sticky group header bars plus
-            // collapsible rows; each group renders at most GROUP_ROW_CAP rows
-            // and offers the rest behind a click, so grouping by something
-            // high-volume cannot drop ten thousand rows into the document.
-            <div>
-              {state.groups.map((group) => {
-                const collapsed = state.collapsedGroups.has(group.value);
-                const groupColLabel = state.orderedColumns.find((c) => c.key === state.groupBy)?.label ?? state.groupBy;
-                const uncapped = shownInFull.has(group.value);
-                const rows = uncapped ? group.rows : group.rows.slice(0, GROUP_ROW_CAP);
-                const withheld = group.rows.length - rows.length;
-                return (
-                  <div key={group.value}>
-                    <button
-                      type="button"
-                      onClick={() => state.toggleGroup(group.value)}
-                      className="flex items-center gap-2 w-full px-3 py-2 bg-muted border-y border-[var(--border)] text-left text-xs font-medium hover:bg-accent transition-colors sticky top-[42px] z-[6]"
-                    >
-                      {collapsed ? <ChevronRightIcon className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      <span className="text-xs uppercase font-medium text-[var(--muted-foreground)]">{groupColLabel}:</span>
-                      <span className="text-sm font-semibold text-[var(--foreground)]">{group.value}</span>
-                      <span className="text-xs text-[var(--muted-foreground)]">({group.rows.length})</span>
-                    </button>
-                    {!collapsed && rows.map((row, rIdx) => (
-                      <div
-                        key={rowId(row) || `${group.value}-${rIdx}`}
-                        data-row-id={rowId(row)}
-                        className={cn(
-                          "flex border-t border-[var(--border)] transition-colors",
-                          "hover:bg-muted/40",
-                          clickable && "cursor-pointer",
-                          rowClassName?.(row),
-                        )}
-                        onClick={clickable ? () => onRowClick!(row) : undefined}
-                      >
-                        {renderCells(row)}
-                      </div>
                     ))}
-                    {!collapsed && withheld > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShownInFull((prev) => new Set(prev).add(group.value))
-                        }
-                        className="w-full border-t border-[var(--border)] px-3 py-2.5 text-left text-xs text-[var(--muted-foreground)] transition-colors hover:bg-muted/40 hover:text-[var(--foreground)]"
-                      >
-                        Show {withheld.toLocaleString()} more in {group.value}
-                      </button>
-                    )}
                   </div>
-                );
-              })}
+                ))
+              ) : rows.length > 0 ? (
+                <TableBody
+                  // A view opens at its top, not where the last one was scrolled to.
+                  key={viewKey}
+                  scroller={scrollRef}
+                  rows={rows}
+                  groups={state.groupColumn ? state.groups : null}
+                  groupLabel={state.groupColumn?.label ?? ""}
+                  collapsed={state.collapsed}
+                  onToggleGroup={state.toggleGroup}
+                  rowId={rowId}
+                  rowClassName={rowClassName}
+                  columns={shownColumns}
+                  shown={windowed}
+                  ticked={canTick ? state.ticked : NO_TICKS}
+                  wrapped={wrapped}
+                  titleKey={titleKey}
+                  frozen={frozen}
+                  actions={actions}
+                />
+              ) : null}
             </div>
-          ) : showVirtualized ? (
-            <div style={{ height: virtualizer.getTotalSize(), width: "100%", position: "relative" }}>
-              {virtualizer.getVirtualItems().map((virtualRow) => {
-                const row = state.paginatedData[virtualRow.index];
-                if (!row) return null; // virtualRow.index always within bounds, but defend
-                return (
-                  <div
-                    key={rowId(row) || virtualRow.index}
-                    data-index={virtualRow.index}
-                    data-row-id={rowId(row)}
-                    ref={virtualizer.measureElement}
-                    className={cn(
-                      "flex border-t border-[var(--border)] transition-colors",
-                      "hover:bg-muted/40",
-                      clickable && "cursor-pointer",
-                      rowClassName?.(row),
-                    )}
-                    onClick={clickable ? () => onRowClick!(row) : undefined}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      transform: `translateY(${virtualRow.start}px)`,
-                    }}
-                  >
-                    {renderCells(row)}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
+            {!loading && rows.length === 0 && <div className="sticky left-0">{nothing}</div>}
+          </div>
 
-      </div>
-      )}
-
-      {/* The totals row, below the scroller rather than stuck to its bottom
-          edge inside it.
-
-          Sticky-inside meant rows slid underneath it and were clipped in
-          half at the end of the list — the row was not cut off so much as
-          covered. Out here it can never overlap anything. It cannot share
-          the body's horizontal scrollbar from out here either, so its
-          scroll position is driven from the body's: overflow-x hidden still
-          makes a scroll container, which keeps a frozen first column
-          working, and hides the second scrollbar that would otherwise
-          appear under the first. */}
-      {state.viewType === "table" && isTable && hasFooter && (
-        <div
-          ref={footerViewportRef}
-          className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
-        >
-          <div style={{ minWidth: totalMinWidth }}>
-            <div className="group/footer flex bg-[var(--card)] font-medium text-xs">
-              {showSelectionCol && (
-                <div className="shrink-0" style={{ width: SELECTION_COL_WIDTH }} />
-              )}
-              {shownColumns.map((col) => {
-                const w = getColWidth(col, state.columnWidths);
-                const isFrozen = frozenKey === col.key;
-                const agg = state.aggregates[col.key];
-                const value = agg ? state.footerValues[col.key] : null;
-                return (
+          {/* Totals, below the scroller: inside it, rows would slide underneath and be cut in half. */}
+          {hasFooter && (
+            <div
+              ref={footerRef}
+              className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
+            >
+              <div
+                className="group/footer flex bg-[var(--card)] text-xs font-medium"
+                style={{ minWidth: "var(--wt)" }}
+              >
+                {bulkActions && <div className="shrink-0" style={{ width: TICK_WIDTH }} />}
+                {shownColumns.map((col, index) => (
                   <div
                     key={col.key}
+                    data-col={index}
                     className="shrink-0 border-r border-[var(--border)] px-3 py-2 text-[var(--foreground)] last:border-r-0"
                     style={{
-                      width: w,
-                      minWidth: 80,
-                      ...(isFrozen
-                        ? {
-                            position: "sticky",
-                            left: 0,
-                            zIndex: 11,
-                            background: "var(--card)",
-                            boxShadow: "inset -1px 0 0 var(--border)",
-                          }
-                        : {}),
+                      ...widthStyle(index),
+                      ...(frozen && index === 0 ? { ...FROZEN, background: "var(--card)" } : {}),
                     }}
                   >
                     <FooterCell
                       column={col}
-                      aggregate={agg}
-                      value={value}
-                      onChange={(next) => state.setAggregate(col.key, next)}
+                      aggregate={view.totals[col.key] ?? undefined}
+                      value={state.totals[col.key] ?? null}
+                      onChange={(how) => state.setTotal(col.key, how)}
                     />
                   </div>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+          <ScrollRail targetRef={scrollRef} className="mt-1" />
         </div>
       )}
 
-      {/* The horizontal scrollbar, below the totals rather than cutting
-          across the table above them. */}
-      {state.viewType === "table" && isTable && (
-        <ScrollRail targetRef={scrollRef} className="mt-1" />
-      )}
-
-      {/* Pagination — only shows in table view. */}
-      {state.viewType === "table" && isTable && showPagination && (
-        <PaginationControls
-          page={state.page}
-          totalPages={state.totalPages}
-          totalRows={state.resultCount}
-          knownTotal={knownTotal}
-          perPage={rowsPerPage}
-          onPageChange={state.setPage}
-        />
+      {!loading && rows.length > 0 && (
+        <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
+          {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
+          {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}
+        </p>
       )}
     </div>
   );

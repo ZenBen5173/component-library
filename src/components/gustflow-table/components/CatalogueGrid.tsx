@@ -66,7 +66,7 @@ export function ViewTabs({
 
 const TONE: Record<NonNullable<CatalogueChip["tone"]>, string> = {
   ok: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  warn: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  warn: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
   bad: "bg-red-500/15 text-red-600 dark:text-red-400",
   neutral: "bg-muted text-muted-foreground",
 };

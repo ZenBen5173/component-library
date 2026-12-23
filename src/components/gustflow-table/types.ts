@@ -207,6 +207,27 @@ export interface ActionDef {
 
 export type ColumnAggregate = "sum" | "avg" | "count" | "min" | "max";
 
+/** Ways to draw a value that somebody can pick for a column . */
+export const DISPLAYS = ["plain", "money", "percent", "bar", "link", "email", "phone"] as const;
+export type Display = (typeof DISPLAYS)[number];
+
+/** What was changed about how one column is shown, for everyone. A missing part is as in the code. */
+export type ColumnLook = {
+  label?: string;
+  icon?: string;
+  display?: Display;
+  /** With `bar`: the value of a full bar. */
+  full?: number;
+};
+/** Only the parts named change. null puts a part back as in the code. */
+export type ColumnLookChange = {
+  label?: string | null;
+  icon?: string | null;
+  display?: Display | null;
+  full?: number;
+};
+export type LookResult = { ok: true } | { ok: false; message: string };
+
 export interface ColumnDef {
   key: string;
   label: string;
@@ -223,6 +244,19 @@ export interface ColumnDef {
   grow?: boolean;
   actions?: ActionDef[];
   renderCell?: (value: unknown, row: Record<string, unknown>) => ReactNode;
+  /** What renderCell draws, in words, for the column's menu: "a bar" reads "Number, shown as a bar". */
+  shownAs?: string;
+  /**
+   * The displays people may pick for this column . Leave out for every one that fits its
+   * type. A number that is not in the company's currency, or is kept in sen or as a fraction, names
+   * only those that read right, or none.
+   */
+  displays?: Display[];
+  /** Set by the table from a ColumnLook, not by a page. */
+  display?: Display;
+  barFull?: number;
+  /** The code's name for the column, once it is shown under another one. */
+  ownLabel?: string;
   /**
    * Section J2 — aggregation footer. When set, the table renders a sticky
    * footer row showing this aggregate over the post-filter rows. `count`
@@ -341,7 +375,31 @@ export type TableAllow = {
   editView: boolean;
 };
 
+/** What a table asks of a list that lives on the server. */
+export type TableQuestion = Pick<TableView, "sort" | "rules" | "conjunction" | "groupBy"> & {
+  search: string;
+};
+export type SourcePage =
+  | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: number | null }
+  | { ok: false; message: string };
+/**
+ * Where the rest of a long list comes from. With it, search, filter and sort are done by
+ * the server over the whole list, and rows arrive as the person scrolls. `data` holds the answer to
+ * `asked`. A new object means the rows may have changed, so what is shown is read again.
+ */
+export type TableSource = {
+  asked: TableQuestion;
+  more: boolean;
+  /** How many rows match in all, when known. */
+  total: number | null;
+  /** The columns the server can search, filter and sort. */
+  keys: string[];
+  read: (question: TableQuestion & { offset: number }) => Promise<SourcePage>;
+};
+
 export interface DataTableProps {
+  /** Where the rest of a long list comes from. Without it `data` is all there is. */
+  source?: TableSource;
   /**
    * Permissions for this table . Module screens must pass it. Without editView the
    * person can switch between the shared views, search, scroll and open rows, nothing else.
@@ -354,6 +412,12 @@ export interface DataTableProps {
   columns: ColumnDef[];
   data: Record<string, unknown>[];
   onRowClick?: ((row: Record<string, unknown>) => void) | null;
+  /** How columns are shown for everyone, by key . */
+  looks?: Record<string, ColumnLook>;
+  /** Only with the permission: changes one column's name, icon or display for everyone. */
+  onLookChange?: (column: string, change: ColumnLookChange) => Promise<LookResult>;
+  /** ISO code, such as MYR, for a column shown as money. */
+  currency?: string;
   onEdit?: (rowId: string, key: string, value: unknown) => Promise<void> | void;
   /** Which column key is the primary clickable title. Gets bold text + click handler. Defaults to first column with type "title", or first column. */
   titleKey?: string;

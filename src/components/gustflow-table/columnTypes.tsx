@@ -320,12 +320,13 @@ export function makeMatcher(
   const dated = type === "date" || type === "created_time" || type === "last_edited_time";
 
   if (numeric || dated) {
-    const target = numeric ? Number(wanted) : new Date(wanted).getTime();
+    // Dates compare by the day they name: a moment on the 1st is not after the 1st.
+    const target = numeric ? Number(wanted) : (toLocalDate(wanted)?.getTime() ?? NaN);
     if (!Number.isFinite(target)) return () => false;
     // A blank cell is not 0, and not a date: it matches no comparison.
     const valueOf = numeric
       ? (v: unknown) => (v == null || v === "" ? NaN : Number(v))
-      : (v: unknown) => (v == null || v === "" ? NaN : new Date(String(v)).getTime());
+      : (v: unknown) => toLocalDate(v)?.getTime() ?? NaN;
 
     switch (op) {
       case "is":
@@ -431,6 +432,14 @@ function prettyUrl(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+/** The address a link may open: http or https only, so a stored javascript: address stays text. */
+export function webAddress(raw: string): string | null {
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/:]+:\d/.test(raw) ? raw : `https://${raw}`;
+  if (!URL.canParse(full)) return null;
+  const { protocol, href } = new URL(full);
+  return protocol === "https:" || protocol === "http:" ? href : null;
 }
 
 type CellFile = { url: string; name: string; image: boolean };
@@ -1156,9 +1165,11 @@ export const COLUMN_TYPE_REGISTRY: Record<ColumnType, ColumnTypeEntry> = {
     renderCell: (value) => {
       const raw = toString(value);
       if (!raw) return <span className="text-[var(--muted-foreground)]">—</span>;
+      const href = webAddress(raw);
+      if (!href) return raw;
       return (
         <a
-          href={raw}
+          href={href}
           target="_blank"
           rel="noreferrer noopener"
           onClick={(e) => e.stopPropagation()}

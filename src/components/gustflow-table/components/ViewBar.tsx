@@ -412,7 +412,29 @@ export function FilterBar({
     );
 
   const ruleRow = (rule: FilterRule, lead: React.ReactNode) => {
-    const column = filterable.find((c) => c.key === rule.key) ?? filterable[0]!;
+    const column = filterable.find((c) => c.key === rule.key);
+    const remove = (
+      <button
+        type="button"
+        title="Remove rule"
+        onClick={() => setRules(rules.filter((r) => r.id !== rule.id))}
+        className={ROW_ACTION}
+      >
+        <X className="size-3.5" />
+      </button>
+    );
+    // The column may be restricted, so neither its key nor the typed value is shown.
+    if (!column) {
+      return (
+        <div key={rule.id} className="flex flex-wrap items-center gap-1.5 px-0.5 py-1">
+          {lead}
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+            A column you do not have here
+          </span>
+          {remove}
+        </div>
+      );
+    }
     const operators = operatorsFor(column.type);
     return (
       <div key={rule.id} className="flex flex-wrap items-center gap-1.5 px-0.5 py-1">
@@ -455,14 +477,7 @@ export function FilterBar({
             onChange={(v) => update(rule.id, { value: v })}
           />
         )}
-        <button
-          type="button"
-          title="Remove rule"
-          onClick={() => setRules(rules.filter((r) => r.id !== rule.id))}
-          className={ROW_ACTION}
-        >
-          <X className="size-3.5" />
-        </button>
+        {remove}
       </div>
     );
   };

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { ColumnDef } from "../types";
 import { COLUMN_TYPE_REGISTRY } from "../columnTypes";
+import { drawAs, Currency } from "../looks";
 
 interface CellRendererProps {
   column: ColumnDef;
@@ -23,6 +24,7 @@ export function CellRenderer({
   onRowClick,
   isTitleColumn,
 }: CellRendererProps) {
+  const currency = useContext(Currency);
   const [editing, setEditing] = useState(false);
   const typeDef = COLUMN_TYPE_REGISTRY[column.type];
   const editable = (column.editable ?? typeDef.defaultEditable) && !!onEdit;
@@ -138,9 +140,11 @@ export function CellRenderer({
   }
 
   // Read-only mode
-  const content = column.renderCell
-    ? column.renderCell(value, row)
-    : typeDef.renderCell(value, row);
+  const content = column.display
+    ? drawAs(column, value, currency)
+    : column.renderCell
+      ? column.renderCell(value, row)
+      : typeDef.renderCell(value, row);
 
   if (editable) {
     // No pencil and no outline: the cell is the control. An icon in every row

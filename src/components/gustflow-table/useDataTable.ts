@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
-import type { ColumnAggregate, ColumnDef, SortDir, TableView } from "./types";
+import type { ColumnAggregate, ColumnDef, SortDir, TableSource, TableView } from "./types";
+import { useSource } from "./useSource";
 import { useOwn } from "./draftStore";
 import { change, fullOrder, same, type Draft } from "./view";
 import { filterTest, groupRows, searchRows, sortRows, totalOf, type Row } from "./rows";
@@ -52,6 +53,7 @@ export function useDataTable({
   scope,
   rowId,
   pageGroup,
+  source,
 }: {
   columns: ColumnDef[];
   data: Row[];
@@ -64,6 +66,8 @@ export function useDataTable({
   rowId: (row: Row) => string;
   /** Set when the page decides the grouping itself. */
   pageGroup?: string | null;
+  /** Set when there are more rows on the server, which then searches, filters and sorts. */
+  source?: TableSource;
 }) {
   const [own, setOwn] = useOwn(draftId, scope);
   const view = useMemo<TableView>(() => {
@@ -122,18 +126,24 @@ export function useDataTable({
     setSearchOpen(!searchOpen);
   };
 
+  const remote = useSource(source, data, { search, ...view, groupBy }, rowId);
+
   // --- Rows. Each step runs again only when its own input changed. ---
   const test = useMemo(
-    () => filterTest(columns, view.rules, view.conjunction),
-    [columns, view.rules, view.conjunction],
+    () => (source ? null : filterTest(columns, view.rules, view.conjunction)),
+    [source, columns, view.rules, view.conjunction],
   );
   const filtered = useMemo(() => (test ? data.filter(test) : data), [data, test]);
   // Sorted before the search, so a keystroke never sorts again.
   const sorted = useMemo(
-    () => sortRows(filtered, columns, view.sort),
-    [filtered, columns, view.sort],
+    () => (source ? filtered : sortRows(filtered, columns, view.sort)),
+    [source, filtered, columns, view.sort],
   );
-  const rows = useMemo(() => searchRows(sorted, columns, searched), [sorted, columns, searched]);
+  const found = useMemo(
+    () => (source ? sorted : searchRows(sorted, columns, searched)),
+    [source, sorted, columns, searched],
+  );
+  const rows = source ? remote.rows : found;
 
   const groupColumn = groupBy ? columns.find((c) => c.key === groupBy) : undefined;
   const groups = useMemo(
@@ -147,14 +157,25 @@ export function useDataTable({
     return view.order.filter((k) => !view.hidden.includes(k)).map((k) => byKey.get(k)!);
   }, [columns, view.order, view.hidden]);
 
+  const counted = source ? remote.total : null;
   const totals = useMemo(
     () =>
       Object.fromEntries(
         Object.entries(view.totals).flatMap(([key, how]) =>
-          how ? [[key, totalOf(rows, key, how)]] : [],
+          // The server counted every row; the others are worked out from the rows that are here.
+          how
+            ? [
+                [
+                  key,
+                  how === "count" && counted !== null
+                    ? counted.toLocaleString("en")
+                    : totalOf(rows, key, how),
+                ],
+              ]
+            : [],
         ),
       ),
-    [rows, view.totals],
+    [rows, view.totals, counted],
   );
 
   // --- Ticks ---
@@ -191,6 +212,7 @@ export function useDataTable({
     searchOpen,
     toggleSearchOpen,
     rows,
+    remote: source ? remote : null,
     shownColumns,
     totals,
     ticked,

@@ -218,6 +218,8 @@ export type ColumnLook = {
   display?: Display;
   /** With `bar`: the value of a full bar. */
   full?: number;
+  /** The type it was given instead of the one in the code (ADR 0071). */
+  type?: ColumnType;
 };
 /** Only the parts named change. null puts a part back as in the code. */
 export type ColumnLookChange = {
@@ -227,6 +229,23 @@ export type ColumnLookChange = {
   full?: number;
 };
 export type LookResult = { ok: true } | { ok: false; message: string };
+
+/** The forms in which a long list can be asked about a column; `one` is the only choice of a list. */
+export const LIST_FORMS = ["text", "number", "date", "boolean", "list", "one"] as const;
+export type ListForm = (typeof LIST_FORMS)[number];
+
+/** What happens to a column's values under another type (ADR 0071), over the rows this person may read. */
+export type TypePreview =
+  | {
+      ok: true;
+      /** Rows with a value. */
+      filled: number;
+      /** Values that do not fit. */
+      unfit: number;
+      /** A few of those, as they are now. */
+      examples: string[];
+    }
+  | { ok: false; message: string };
 
 export interface ColumnDef {
   key: string;
@@ -255,6 +274,10 @@ export interface ColumnDef {
   /** Set by the table from a ColumnLook, not by a page. */
   display?: Display;
   barFull?: number;
+  /** The column as the code has it, once it was given another type. Set by the table. */
+  from?: ColumnDef;
+  /** The original value of a cell that does not fit the given type. Set by the table. */
+  unfit?: (row: Record<string, unknown>) => string | undefined;
   /** The code's name for the column, once it is shown under another one. */
   ownLabel?: string;
   /**
@@ -397,6 +420,10 @@ export type TableAllow = {
 /** What a table asks of a list that lives on the server. */
 export type TableQuestion = Pick<TableView, "sort" | "rules" | "conjunction" | "groupBy"> & {
   search: string;
+  /** Columns that were given another type, and how to read them (ADR 0071). */
+  as?: Record<string, ListForm>;
+  /** Only rows whose value in this column does not fit the type it is read as. */
+  unfit?: string;
 };
 export type SourcePage =
   | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: number | null }
@@ -437,6 +464,10 @@ export interface DataTableProps {
   looks?: Record<string, ColumnLook>;
   /** Only with the permission: changes one column's name, icon or display for everyone. */
   onLookChange?: (column: string, change: ColumnLookChange) => Promise<LookResult>;
+  /** Only with the permission: gives one column another type for everyone, or null for the original (ADR 0071). */
+  onTypeChange?: (column: string, type: ColumnType | null) => Promise<LookResult>;
+  /** With onTypeChange: columns that only some people may read. Nobody changes their type. */
+  restricted?: string[];
   /** ISO code, such as MYR, for a column shown as money. */
   currency?: string;
   onEdit?: (rowId: string, key: string, value: unknown) => Promise<void> | void;

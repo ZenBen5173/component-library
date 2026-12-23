@@ -208,7 +208,7 @@ export function SearchBox({ q: outer, recent, loading, suggest, ask, facets, chi
     >
       {r.facet ? (
         <>
-          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary dark:bg-primary/25 dark:text-indigo-200">
+          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary dark:bg-primary/25">
             <ListFilter className="size-4" aria-hidden />
           </span>
           <span className="shrink-0 text-muted-foreground">{r.facet.label}</span>
@@ -289,7 +289,7 @@ export function SearchBox({ q: outer, recent, loading, suggest, ask, facets, chi
       >
         <AnimatePresence initial={false} mode="popLayout">
           {chips.map((c) => (
-            <motion.span key={c.key} layout="position" initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={tween("fast")} className="inline-flex h-7 max-w-full items-center rounded-full bg-primary/10 pl-2.5 text-xs text-primary ring-1 ring-inset ring-primary/15 dark:bg-primary/25 dark:text-indigo-200">
+            <motion.span key={c.key} layout="position" initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={tween("fast")} className="inline-flex h-7 max-w-full items-center rounded-full bg-primary/10 pl-2.5 text-xs text-primary ring-1 ring-inset ring-primary/15 dark:bg-primary/25">
               <span className="truncate">{c.label}</span>
               <button type="button" aria-label={`Remove ${c.label}`} onPointerDown={(e) => e.preventDefault()} onClick={c.off} className={cn("grid size-7 shrink-0 place-items-center rounded-full transition-colors hover:bg-primary/15", FOCUS)}>
                 <X className="size-3.5" />
@@ -361,7 +361,7 @@ export function SearchBox({ q: outer, recent, loading, suggest, ask, facets, chi
             </motion.button>
           ) : null}
         </AnimatePresence>
-        <button type="button" title="Advanced filter" aria-label="Advanced filter" aria-expanded={filterOpen} onPointerDown={(e) => e.preventDefault()} onClick={filterBtn} className={cn("relative grid size-8 place-items-center rounded-lg transition-colors", FOCUS, filterOpen ? "bg-primary/10 text-primary dark:bg-primary/25 dark:text-indigo-200" : advanced.on ? "text-primary hover:bg-primary/10 dark:text-indigo-200" : "text-muted-foreground hover:bg-black/[0.05] hover:text-foreground dark:hover:bg-white/[0.08]")}>
+        <button type="button" title="Advanced filter" aria-label="Advanced filter" aria-expanded={filterOpen} onPointerDown={(e) => e.preventDefault()} onClick={filterBtn} className={cn("relative grid size-8 place-items-center rounded-lg transition-colors", FOCUS, filterOpen ? "bg-primary/10 text-primary dark:bg-primary/25" : advanced.on ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-black/[0.05] hover:text-foreground dark:hover:bg-white/[0.08]")}>
           <SlidersHorizontal className={cn("size-[18px] transition-transform duration-300", filterOpen && "rotate-90")} />
           {advanced.on ? <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary ring-2 ring-card" aria-hidden /> : null}
         </button>
@@ -393,7 +393,7 @@ export function SearchBox({ q: outer, recent, loading, suggest, ask, facets, chi
               {showQuick ? (
                 <div role="group" aria-label="Filters" className="flex flex-wrap gap-1.5 px-1 pt-2.5">
                   {quick.map((x) => (
-                    <button key={x.key} type="button" aria-pressed={x.on} onPointerDown={(e) => e.preventDefault()} onClick={x.toggle} className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ring-1 ring-inset transition-colors", FOCUS, x.on ? "bg-primary/10 text-primary ring-primary/30 dark:bg-primary/25 dark:text-indigo-200" : "bg-black/[0.04] ring-black/[0.04] hover:bg-black/[0.07] dark:bg-white/[0.06] dark:ring-white/[0.06]")}>
+                    <button key={x.key} type="button" aria-pressed={x.on} onPointerDown={(e) => e.preventDefault()} onClick={x.toggle} className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs ring-1 ring-inset transition-colors", FOCUS, x.on ? "bg-primary/10 text-primary ring-primary/30 dark:bg-primary/25" : "bg-black/[0.04] ring-black/[0.04] hover:bg-black/[0.07] dark:bg-white/[0.06] dark:ring-white/[0.06]")}>
                       {x.on ? <Check className="size-3.5" aria-hidden /> : null}
                       {x.label}
                     </button>

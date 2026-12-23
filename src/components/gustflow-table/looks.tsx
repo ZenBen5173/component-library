@@ -1,8 +1,9 @@
 "use client";
 
 import { createContext, type ReactNode } from "react";
-import type { ColumnDef, ColumnLook, Display } from "./types";
+import type { ColumnDef, ColumnLook, ColumnType, Display } from "./types";
 import { COLUMN_TYPE_REGISTRY, toString } from "./columnTypes";
+import { targetsOf, whyFixed } from "./convert";
 
 /**
  * How a column is shown, on top of what the code says : its name, its icon and the way a
@@ -43,6 +44,32 @@ export const DISPLAY_META: Record<Display, { label: string; icon: string; as: st
   phone: { label: "Phone", icon: "phone", as: "a phone number" },
 };
 
+/**
+ * The column under the type it was given (ADR 0071). A type that no longer fits what the column holds,
+ * because the code changed, is left out. What the code draws, adds up or edits belongs to its own type.
+ */
+function withType(c: ColumnDef, type: ColumnType | undefined, isTitle: boolean): ColumnDef {
+  return !type || !targetsOf(c).includes(type) || whyFixed(c, isTitle, false) ? c : asType(c, type);
+}
+
+/** A column of the code, read and shown as another type. */
+export function asType(c: ColumnDef, type: ColumnType): ColumnDef {
+  return {
+    key: c.key,
+    label: c.label,
+    icon: c.icon,
+    type,
+    from: c,
+    hidden: c.hidden,
+    width: c.width,
+    grow: c.grow,
+    sortable: c.sortable,
+    filterable: c.filterable,
+    aggregate: type === "number" ? c.aggregate : undefined,
+    editable: false,
+  };
+}
+
 /** The columns as people see them. `own` keeps the code's name, for downloads. */
 export function applyLooks(
   columns: ColumnDef[],
@@ -50,9 +77,10 @@ export function applyLooks(
   titleKey?: string,
 ): ColumnDef[] {
   if (!looks || Object.keys(looks).length === 0) return columns;
-  return columns.map((c) => {
-    const look = Object.hasOwn(looks, c.key) ? looks[c.key] : undefined;
-    if (!look) return c;
+  return columns.map((coded) => {
+    const look = Object.hasOwn(looks, coded.key) ? looks[coded.key] : undefined;
+    if (!look) return coded;
+    const c = withType(coded, look.type, coded.key === titleKey);
     // A display that no longer fits, because the code changed the type, is left out. The title
     // opens the record, so it is never drawn as something else.
     const display =
@@ -111,7 +139,7 @@ export function drawAs(column: ColumnDef, value: unknown, currency?: string): Re
         <span className="flex items-center gap-2">
           <span aria-hidden className="h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-muted">
             <span
-              className="block h-full rounded-full bg-primary"
+              className="block h-full rounded-full bg-gold-solid"
               style={{ width: `${part * 100}%` }}
             />
           </span>

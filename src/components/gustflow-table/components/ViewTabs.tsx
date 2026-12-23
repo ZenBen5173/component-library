@@ -58,11 +58,11 @@ type TabsProps = {
   };
 };
 
-function TabFace({ view, layout }: { view: SavedView; layout: Layout }) {
+function TabFace({ view, layout, on }: { view: SavedView; layout: Layout; on: boolean }) {
   const { icon: Icon } = LAYOUT_CHOICES[layout];
   return (
     <>
-      <Icon aria-hidden className="size-4 shrink-0" />
+      <Icon aria-hidden className={cn("size-4 shrink-0", on && "text-gold")} />
       <span className="truncate">{view.name}</span>
     </>
   );
@@ -74,7 +74,9 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
   const [name, setName] = useState(active.name);
   const [sure, setSure] = useState(false);
   const [copied, setCopied] = useState(false);
-  const at = views.indexOf(active);
+  // Views from code keep their place: moving goes among the saved views only.
+  const saved = views.filter((v) => !isBuiltIn(v.key));
+  const at = saved.indexOf(active);
   const fixed = isBuiltIn(active.key);
   const rename = async () => {
     const next = name.trim();
@@ -82,7 +84,7 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
     onDone();
   };
   const move = (by: number) => {
-    const keys = views.map((v) => v.key);
+    const keys = saved.map((v) => v.key);
     keys.splice(at + by, 0, keys.splice(at, 1)[0]!);
     void edit!.change({ do: "order", keys });
   };
@@ -174,7 +176,7 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
       <button
         type="button"
         className={ITEM}
-        disabled={busy || at === views.length - 1}
+        disabled={busy || at === saved.length - 1}
         onClick={() => move(1)}
       >
         <ArrowRight className="size-4 text-muted-foreground" />
@@ -263,7 +265,7 @@ function EditableTab({
           "cursor-grabbing bg-accent text-foreground hover:bg-accent focus-visible:ring-0",
       )}
     >
-      <TabFace view={view} layout={p.layoutOf(view)} />
+      <TabFace view={view} layout={p.layoutOf(view)} on={active} />
     </Reorder.Item>
   );
   if (!active) return tab;
@@ -330,7 +332,7 @@ function AddView({ layouts, busy, edit }: Pick<TabsProps, "layouts" | "busy" | "
                     className={cn(
                       "flex flex-col items-center gap-1 rounded-md border px-1 py-2 text-xs transition-colors",
                       l === layout
-                        ? "border-primary bg-primary/10 text-foreground"
+                        ? "border-transparent bg-accent font-medium text-foreground [&_svg]:text-gold"
                         : "border-transparent text-muted-foreground hover:bg-accent",
                     )}
                   >
@@ -400,7 +402,7 @@ export function ViewTabs(p: TabsProps) {
             onClick={() => p.onShow(v.key)}
             className={cn(TAB, tabLook(v === p.active))}
           >
-            <TabFace view={v} layout={p.layoutOf(v)} />
+            <TabFace view={v} layout={p.layoutOf(v)} on={v === p.active} />
           </button>
         ))
       )}

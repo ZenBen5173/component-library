@@ -29,7 +29,7 @@ import type {
   FilterRule,
 } from "../types";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
-import { PropertyMenu, columnIconName, columnTypeName } from "./PropertyMenu";
+import { PropertyMenu, columnIconName, columnTypeName, type GivenType } from "./PropertyMenu";
 import { widthStyle } from "./TableBody";
 
 /** Dragging moves along one line only, and never past the list it belongs to. */
@@ -284,6 +284,7 @@ interface ColumnHeaderRowProps {
   /** This column opens the record, so only its name and icon can change. */
   titleKey?: string;
   onLook?: (key: string, change: ColumnLookChange) => void;
+  givenType?: (column: ColumnDef) => GivenType;
   /** Present only when the consumer owns its column list. */
   onRename?: (key: string, label: string) => void;
   onChangeType?: (key: string, type: ColumnType) => void;
@@ -309,6 +310,7 @@ interface SortableColumnHeaderProps {
   looks?: Record<string, ColumnLook>;
   titleKey?: string;
   onLook?: (key: string, change: ColumnLookChange) => void;
+  givenType?: (column: ColumnDef) => GivenType;
   onRename?: (key: string, label: string) => void;
   onChangeType?: (key: string, type: ColumnType) => void;
   onSetIcon?: (key: string, icon: string | undefined) => void;
@@ -356,6 +358,7 @@ function SortableColumnHeader({
   looks,
   titleKey,
   onLook,
+  givenType,
   onRename,
   onChangeType,
   onSetIcon,
@@ -529,6 +532,7 @@ function SortableColumnHeader({
             look={looks?.[col.key]}
             isTitle={col.key === titleKey}
             onLook={onLook}
+            givenType={givenType?.(col)}
             onRename={onRename}
             onChangeType={onChangeType}
             onSetIcon={onSetIcon}
@@ -564,6 +568,7 @@ export function ColumnHeaderRow({
   looks,
   titleKey,
   onLook,
+  givenType,
   onRename,
   onChangeType,
   onSetIcon,
@@ -659,6 +664,7 @@ export function ColumnHeaderRow({
                 looks={looks}
                 titleKey={titleKey}
                 onLook={onLook}
+                givenType={givenType}
                 onRename={onRename}
                 onChangeType={onChangeType}
                 onSetIcon={onSetIcon}

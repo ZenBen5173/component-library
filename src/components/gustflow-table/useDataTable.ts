@@ -1,10 +1,18 @@
 "use client";
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
-import type { ColumnAggregate, ColumnDef, SortDir, TableSource, TableView } from "./types";
+import type {
+  ColumnAggregate,
+  ColumnDef,
+  ListForm,
+  SortDir,
+  TableSource,
+  TableView,
+} from "./types";
 import { useSource } from "./useSource";
 import { useOwn } from "./draftStore";
 import { change, fullOrder, same, type Draft } from "./view";
+import { formOf, ruleFits } from "./convert";
 import { filterTest, groupRows, searchRows, sortRows, totalOf, type Row } from "./rows";
 
 const NO_GROUPS: ReturnType<typeof groupRows> = [];
@@ -126,12 +134,31 @@ export function useDataTable({
     setSearchOpen(!searchOpen);
   };
 
-  const remote = useSource(source, data, { search, ...view, groupBy }, rowId);
+  // A line that asks something a given type has no answer to is kept in the view, but not asked.
+  const rules = useMemo(() => {
+    const byKey = new Map(columns.flatMap((c) => (c.from ? [[c.key, c] as const] : [])));
+    if (!byKey.size) return view.rules;
+    return view.rules.filter((r) => !byKey.has(r.key) || ruleFits(r, byKey.get(r.key)!));
+  }, [columns, view.rules]);
+  // Only the given types this question touches, so a plain question still has its plain answer.
+  const used = new Set([...view.sort.map((s) => s.key), ...rules.map((r) => r.key), groupBy]);
+  const forms = columns.flatMap((c): [string, ListForm][] => {
+    const form = search || used.has(c.key) ? formOf(c) : null;
+    return form ? [[c.key, form]] : [];
+  });
+  const question = {
+    search,
+    ...view,
+    rules,
+    groupBy,
+    ...(forms.length && { as: Object.fromEntries(forms) }),
+  };
+  const remote = useSource(source, data, question, rowId);
 
   // --- Rows. Each step runs again only when its own input changed. ---
   const test = useMemo(
-    () => (source ? null : filterTest(columns, view.rules, view.conjunction)),
-    [source, columns, view.rules, view.conjunction],
+    () => (source ? null : filterTest(columns, rules, view.conjunction)),
+    [source, columns, rules, view.conjunction],
   );
   const filtered = useMemo(() => (test ? data.filter(test) : data), [data, test]);
   // Sorted before the search, so a keystroke never sorts again.
@@ -193,6 +220,8 @@ export function useDataTable({
 
   return {
     view,
+    /** Lines of this view that a column's given type cannot answer. */
+    unasked: view.rules.filter((r) => !rules.includes(r)),
     set,
     changed,
     reset,

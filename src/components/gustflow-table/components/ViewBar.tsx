@@ -729,7 +729,7 @@ export function ViewBar({
               disabled={saving}
               className={cn(
                 CHIP,
-                "text-primary hover:bg-primary/10 disabled:opacity-60 dark:text-indigo-200",
+                "text-primary hover:bg-primary/10 disabled:opacity-60",
               )}
             >
               {saving ? "Saving…" : "Save for everyone"}

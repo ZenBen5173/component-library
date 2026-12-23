@@ -7,9 +7,15 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  observeElementOffset,
+  useVirtualizer,
+  type Range,
+} from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -30,6 +36,11 @@ const NEAR_END = 40;
 const MANY_COLUMNS = 10;
 /** The screen assumed before the browser has measured, so the server already draws the first rows. */
 export const FIRST_SCREEN = { width: 1280, height: 640 };
+
+/** True only while React takes over a page the server drew. */
+const never = () => () => {};
+const isFalse = () => false;
+const isTrue = () => true;
 
 /**
  * A column's width lives in a CSS variable on the table, not on each cell, so a new width moves the
@@ -244,6 +255,9 @@ export function TableBody({
   const { items, headings } = useItems(rows, groups, collapsed, rowId);
   /** The heading of the group being scrolled through: it stays under the column names. */
   const current = useRef(-1);
+  // Somebody may scroll the rows the server drew before the page is ready. That place is kept; a view
+  // opened later starts at its top.
+  const takesOver = useRef(useSyncExternalStore(never, isFalse, isTrue));
   const virtual = useVirtualizer({
     count: items.length,
     getScrollElement: () => scroller.current,
@@ -251,6 +265,13 @@ export function TableBody({
     getItemKey: (i) => items[i]?.key ?? i,
     overscan: OVERSCAN,
     initialRect: FIRST_SCREEN,
+    observeElementOffset: (v, tell) => {
+      const stop = observeElementOffset(v, tell);
+      const at = v.scrollElement?.scrollTop;
+      if (takesOver.current && at) tell(at, false);
+      takesOver.current = false;
+      return stop;
+    },
     // Drawing at once inside the scroll event makes the scroll itself wait.
     useFlushSync: false,
     rangeExtractor: (range: Range) => {

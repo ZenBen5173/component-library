@@ -18,18 +18,20 @@ export function askedOf(q: TableQuestion): TableQuestion {
     ),
     conjunction: q.conjunction,
     groupBy: q.groupBy,
+    ...(q.as && { as: q.as }),
   };
 }
 
 /** Two questions with the same answer have the same key: which line was written first says nothing. */
 export const keyOf = (q: TableQuestion): string => {
-  const { search, sort, rules, conjunction, groupBy } = askedOf(q);
+  const { search, sort, rules, conjunction, groupBy, as } = askedOf(q);
   return JSON.stringify([
     search,
     sort.map((s) => [s.key, s.dir]),
     rules.map((r) => [r.key, r.op, r.value, r.group?.id, r.group?.op]),
     rules.length > 1 ? conjunction : "",
     groupBy,
+    ...(as ? [as] : []),
   ]);
 };
 

@@ -18,7 +18,9 @@ import {
 import { sameColumns, useDataTable, useSteady, useSteadyCallback } from "./useDataTable";
 import { useViews, viewLink } from "./useViews";
 import { useLooks } from "./useLooks";
-import { Currency } from "./looks";
+import { asType, Currency } from "./looks";
+import { ruleFits, targetsOf, whyFixed } from "./convert";
+import { previewType, useConversions, withGivenRows } from "./useConversions";
 import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
 import type { Row } from "./rows";
 import { BoardView, GalleryView, ListView } from "./components/Views";
@@ -28,6 +30,7 @@ import { ScrollRail } from "./components/ScrollRail";
 import { ViewBar } from "./components/ViewBar";
 import { LAYOUT_CHOICES, VIEW_NAME_MAX, ViewTabs } from "./components/ViewTabs";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
+import { TypeDialog } from "./components/TypeDialog";
 import { FooterCell } from "./components/FooterCell";
 import {
   BOX_HEIGHT,
@@ -88,13 +91,13 @@ export function DataTable({
   views: savedViews,
   onViewChange,
   columns: givenColumns,
-  data,
-  onRowClick,
+  data: givenData,
+  onRowClick: givenRowClick,
   onEdit,
   titleKey,
   viewId,
-  rowId: givenRowId = (row) => String(row.id ?? ""),
-  rowClassName,
+  rowId: idOf = (row) => String(row.id ?? ""),
+  rowClassName: givenRowClassName,
   onColumnsChange,
   canChangeType = true,
   leading,
@@ -117,16 +120,32 @@ export function DataTable({
   view: pageView,
   groupBy: pageGroup,
   layouts: givenLayouts,
-  cards,
-  catalogue,
-  source,
+  cards: givenCards,
+  catalogue: givenCatalogue,
+  source: givenSource,
   looks: givenLooks,
   onLookChange,
+  onTypeChange,
+  restricted,
   currency,
 }: DataTableProps) {
   const steady = useSteady(givenColumns, sameColumns);
-  const look = useLooks(steady, givenLooks, titleKey, onLookChange);
-  const seen = look.columns;
+  const look = useLooks(steady, givenLooks, titleKey, onLookChange, onTypeChange);
+  const { columns: seen, data, source } = useConversions(look.columns, givenData, givenSource);
+  const page = {
+    rowId: idOf,
+    rowClassName: givenRowClassName,
+    onRowClick: givenRowClick,
+    cards: givenCards,
+    catalogue: givenCatalogue,
+  };
+  const {
+    rowId: givenRowId = idOf,
+    rowClassName,
+    onRowClick,
+    cards,
+    catalogue,
+  } = seen.some((c) => c.from) ? withGivenRows(page) : page;
   // On a long list only what the server can do is offered. A row under several groups cannot be.
   const columns = useMemo(
     () =>
@@ -323,6 +342,31 @@ export function DataTable({
           onColumnsChange(columns.map((c) => (c.key === key ? { ...c, ...part(c) } : c)))
       : undefined;
 
+  // --- Another type for a column, for everyone (ADR 0071) ---
+  const [newType, setNewType] = useState<ColumnDef | null>(null);
+  const giveType = look.changeType;
+  const givenType = giveType
+    ? (c: ColumnDef) => ({
+        to: targetsOf(c),
+        fixed:
+          whyFixed(c, c.key === titleColumn?.key, !!restricted?.includes(c.key)) ??
+          (source && !source.keys.includes(c.key)
+            ? "This list is long and this column is worked out on the screen, so its type is fixed."
+            : null),
+        onPick: (key: string, type: ColumnType | null) =>
+          type ? setNewType(asType(c.from ?? c, type)) : void giveType(key, null),
+      })
+    : undefined;
+  /** Views with a filter or total that the new type has no answer to. */
+  const viewsHurt = (c: ColumnDef) =>
+    named.views
+      .filter(
+        ({ config: v }) =>
+          v?.rules.some((r) => r.key === c.key && !ruleFits(r, c)) ||
+          (c.type !== "number" && v?.totals[c.key] && v.totals[c.key] !== "count"),
+      )
+      .map((v) => v.name);
+
   // --- Widths ---
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -420,6 +464,16 @@ export function DataTable({
           `Only the first ${all.length.toLocaleString("en")} of ${remote.total.toLocaleString("en")} rows were taken. Filter the list to get the rest.`,
         );
     }
+    const blank = cols.reduce((sum, c) => sum + (c.unfit ? list.filter(c.unfit).length : 0), 0);
+    if (blank)
+      setExportNote((note) =>
+        [
+          note,
+          `${blank.toLocaleString("en")} ${blank === 1 ? "value does" : "values do"} not fit the type of the column, so ${blank === 1 ? "it is" : "they are"} blank in the file.`,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
     if (format === "xlsx") return downloadXlsx(list, cols, exportName);
     if (format === "json") return downloadJson(list, cols, exportName);
     if (format === "pdf") return printRows(list, cols, exportName);
@@ -470,7 +524,10 @@ export function DataTable({
     hasFooter && shownColumns.some((c) => view.totals[c.key] && view.totals[c.key] !== "count");
   // Another question's rows start at the top.
   const shownKey = remote?.shownKey;
+  const lastShown = useRef(shownKey);
   useEffect(() => {
+    if (lastShown.current === shownKey) return;
+    lastShown.current = shownKey;
     if (shownKey !== undefined) scrollRef.current?.scrollTo({ top: 0 });
   }, [shownKey]);
 
@@ -553,9 +610,30 @@ export function DataTable({
         )}
         {view.rules.some((r) => !columns.some((c) => c.key === r.key)) && (
           <p role="status" className="mb-2 text-xs text-muted-foreground">
-            This view also filters on a column you do not have here, so it can show more rows than its
-            name says.
+            This view also filters on a column you do not have here, so it can show more rows than
+            its name says.
           </p>
+        )}
+        {state.unasked.length > 0 && (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">
+            This view also filters on{" "}
+            {[
+              ...new Set(state.unasked.map((r) => columns.find((c) => c.key === r.key)!.label)),
+            ].join(", ")}{" "}
+            in a way that its type does not allow, so that part is left out.
+          </p>
+        )}
+        {newType && (
+          <TypeDialog
+            column={newType}
+            views={viewsHurt(newType)}
+            preview={() => previewType(newType, data, source)}
+            onClose={() => setNewType(null)}
+            onConfirm={() => {
+              void giveType!(newType.key, newType.type);
+              setNewType(null);
+            }}
+          />
         )}
         {(named.problem ?? look.problem) && (
           <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
@@ -658,6 +736,7 @@ export function DataTable({
                   looks={look.looks}
                   titleKey={titleKey}
                   onLook={look.change}
+                  givenType={givenType}
                   onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
                   onChangeType={
                     editColumn && canChangeType

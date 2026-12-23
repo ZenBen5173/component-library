@@ -1,9 +1,16 @@
 "use client";
 
 import { useContext, useState } from "react";
-import type { ColumnDef } from "../types";
+import { CircleAlert } from "lucide-react";
+import type { ColumnDef, ColumnType, Display } from "../types";
 import { COLUMN_TYPE_REGISTRY } from "../columnTypes";
 import { drawAs, Currency } from "../looks";
+
+const WORDS_AS: Partial<Record<ColumnType, Display>> = {
+  url: "link",
+  email: "email",
+  phone: "phone",
+};
 
 interface CellRendererProps {
   column: ColumnDef;
@@ -28,6 +35,20 @@ export function CellRenderer({
   const [editing, setEditing] = useState(false);
   const typeDef = COLUMN_TYPE_REGISTRY[column.type];
   const editable = (column.editable ?? typeDef.defaultEditable) && !!onEdit;
+
+  // A blank here would look like missing data, so it says that there is a value and which.
+  const old = column.unfit?.(row);
+  if (old !== undefined)
+    return (
+      <div
+        title={`The value is: ${old}`}
+        className="flex min-w-0 items-center gap-1.5 text-muted-foreground"
+      >
+        <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate text-xs">Does not fit</span>
+        <span className="sr-only">, the value is {old}</span>
+      </div>
+    );
 
   // ID column — the prefix lives on the column, which the type registry
   // cannot see either. Rendered here so the stored value stays bare.
@@ -140,8 +161,10 @@ export function CellRenderer({
   }
 
   // Read-only mode
-  const content = column.display
-    ? drawAs(column, value, currency)
+  // A text that became a link is somebody's words, so only a real address may be one to click.
+  const display = column.display ?? (column.from && WORDS_AS[column.type]);
+  const content = display
+    ? drawAs({ ...column, display }, value, currency)
     : column.renderCell
       ? column.renderCell(value, row)
       : typeDef.renderCell(value, row);

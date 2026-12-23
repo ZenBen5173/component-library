@@ -60,8 +60,8 @@ export function Stepper({
                 initial={false}
                 animate={{
                   scale: active ? 1.1 : 1,
-                  backgroundColor: complete || active ? "var(--primary)" : "var(--muted)",
-                  color: complete || active ? "var(--primary-foreground)" : "var(--muted-foreground)",
+                  backgroundColor: complete || active ? "var(--gold-solid)" : "var(--muted)",
+                  color: complete || active ? "var(--on-gold)" : "var(--muted-foreground)",
                 }}
                 transition={{ type: "spring", stiffness: 300, damping: 22 }}
                 className="grid size-8 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums"
@@ -94,7 +94,7 @@ export function Stepper({
                         : { width: complete ? "100%" : "0%" }
                     }
                     transition={{ type: "spring", stiffness: 160, damping: 26 }}
-                    className="absolute left-0 top-0 block bg-primary"
+                    className="absolute left-0 top-0 block bg-gold-solid"
                     style={vertical ? { width: "100%" } : { height: "100%" }}
                   />
                 </span>

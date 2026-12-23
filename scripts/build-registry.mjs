@@ -6,6 +6,7 @@
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import postcss from "postcss";
 
 const ROOT = process.cwd();
 const OUT = path.join(ROOT, "public", "r");
@@ -108,6 +109,51 @@ function collect(entry, slug) {
   return { files, deps, registryDeps, problems, src };
 }
 
+// The gold tokens and classes, and the rules for the theme circle, live in globals.css. An entry that
+// uses them would draw nothing, or fade over its own circle, in an app without them, so they go along.
+const globals = postcss.parse(readFileSync("src/app/globals.css", "utf8"));
+const GOLD_TOKEN = /^--(gold|on-gold)/;
+
+function toObject(node) {
+  const out = {};
+  for (const n of node.nodes) {
+    if (n.type === "decl") out[n.prop] = n.value + (n.important ? " !important" : "");
+    else if (n.type === "rule") out[n.selector] = toObject(n);
+    else if (n.type === "atrule") out[`@${n.name} ${n.params}`] = n.nodes ? toObject(n) : {};
+  }
+  return out;
+}
+
+const goldVars = { theme: {}, light: {}, dark: {} };
+for (const n of globals.nodes) {
+  const mode = n.selector === ":root" ? "light" : n.selector === ".dark" ? "dark" : null;
+  if (mode)
+    n.walkDecls(GOLD_TOKEN, (d) => void (goldVars[mode][d.prop.slice(2)] = d.value));
+  if (n.type === "atrule" && n.name === "theme")
+    n.walkDecls(/^--color-(gold|on-gold)/, (d) => void (goldVars.theme[d.prop.slice(2)] = d.value));
+}
+
+const goldCss = {};
+const wipeCss = {};
+let inGold = false;
+for (const n of globals.nodes) {
+  if (n.type === "comment" && n.text.startsWith("gold:")) inGold = n.text.startsWith("gold:start");
+  else if (inGold && n.type === "atrule") goldCss[`@${n.name} ${n.params}`] = toObject(n);
+  else if (n.type === "rule" && n.selector.includes("data-vt-wipe"))
+    wipeCss[n.selector.replace(/\s+/g, " ")] = toObject(n);
+}
+
+/** The styles an entry needs beyond stock shadcn, judged by what its files mention. */
+function styles(code) {
+  const gold = /\b(gold-(solid|fill|mark|rim|text|shape)|text-gold|on-gold)\b/.test(code);
+  const wipe = code.includes("vtWipe");
+  if (!gold && !wipe) return {};
+  return {
+    ...(gold && { cssVars: goldVars }),
+    css: { ...(gold && goldCss), ...(wipe && wipeCss) },
+  };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
@@ -150,6 +196,7 @@ for (const entry of entries) {
       content: readFileSync(p, "utf8").replace(/(["'`])\/(animated-footer\/)/g, `$1${HOMEPAGE}/$2`),
     })),
   };
+  Object.assign(item, styles(item.files.map((f) => f.content).join("\n")));
   writeFileSync(path.join(OUT, `${slug}.json`), JSON.stringify(item, null, 2));
   index.push({ name: slug, type: item.type, title, description, categories: [category] });
 }

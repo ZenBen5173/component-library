@@ -1,6 +1,6 @@
 # Component Inventory
 
-**82 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**83 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
 ## controls (10)
 
@@ -51,10 +51,11 @@
 | [Staggered Grid](src/registry/showcase/staggered-grid.tsx) | Scroll-driven gallery: columns drift at different speeds, then converge into a bento layout. | portfolio, grid, scroll, gsap, gallery |
 | [Verse Cards](src/registry/showcase/verse-cards.tsx) | Nav tile that opens into a stacked card deck; click the front card to flick it away. | versatile, cards, deck, stack, interactive, portfolio |
 
-## Design System (5)
+## Design System (6)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
+| [Black & Gold](src/registry/design/black-and-gold.tsx) | The theme this library runs on: neutral black and white with a little gold, in both modes. All gold is lit from one light that follows the cursor slowly, so it turns together and never flickers. With the Gustflow logo. | must-have, theme, color, gold, light, logo, brand, cursor, design-system |
 | [Colours](src/registry/design/colors.tsx) | The Radix scales this library runs on — 12 steps per hue, each step with a fixed job, matched across light and dark. | color, palette, tokens, radix, design-system |
 | [Layout & Responsive](src/registry/design/layout-responsive.tsx) | Breakpoints, container widths and how components should reflow rather than just shrink. | layout, responsive, breakpoints, container-queries, design-system |
 | [Motion Tokens](src/registry/design/motion.tsx) | Standard durations, easings and springs — so every component's animation feels like the same hand. | motion, animation, easing, spring, design-system |

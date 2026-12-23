@@ -148,7 +148,7 @@ export function ViewSettings(p: ViewSettingsProps) {
       <span
         className={cn(
           "relative h-4 w-7 rounded-full transition-colors",
-          on ? "bg-primary" : "bg-muted-foreground/30",
+          on ? "bg-gold-solid" : "bg-muted-foreground/30",
         )}
       >
         <motion.span

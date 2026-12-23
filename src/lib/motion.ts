@@ -34,6 +34,13 @@ export const EASE = {
   expressive: [0.16, 1, 0.3, 1],
 } as const;
 
+/**
+ * The theme circle. Slower than the scales above because its edge crosses the
+ * whole screen: it starts gently, speeds up, then slows down over the last half.
+ * A steeper curve covers most of a wide screen in a few frames.
+ */
+export const WIPE = { duration: 1, ease: [0.45, 0, 0.25, 1] } as const;
+
 export const SPRING = {
   /** Tooltips, small pops. */
   snappy: { type: "spring", stiffness: 400, damping: 30 },

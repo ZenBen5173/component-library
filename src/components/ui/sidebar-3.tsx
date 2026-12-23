@@ -30,6 +30,7 @@ import {
   SidebarProvider,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { GoldText } from "@/components/ui/gold-light";
 import { SearchModal, type SearchResult } from "@/components/ui/search-modal";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -42,7 +43,7 @@ export type Sidebar3Item = { id: string; label: string; count?: number; icon: Lu
 export type Sidebar3Group = { id: string; label: string; icon: LucideIcon; items?: Sidebar3Item[]; count?: number };
 
 export interface Sidebar3Props {
-  brand: { name: string; sub?: string; logo: React.ReactNode };
+  brand: { name: string; sub?: React.ReactNode; logo: React.ReactNode };
   groups: Sidebar3Group[];
   /** the open page */
   active: string;
@@ -100,7 +101,7 @@ function Badge({ n, className }: { n?: number; className?: string }) {
       animate={{ scale: 1, opacity: 1 }}
       transition={SPRING.bouncy}
       className={cn(
-        "pointer-events-none flex h-5 min-w-5 shrink-0 select-none items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground shadow-[0_1px_2px_rgba(0,0,0,.12)]",
+        "pointer-events-none flex h-5 min-w-5 shrink-0 select-none items-center justify-center rounded-full bg-gold-solid px-1.5 text-[11px] font-semibold tabular-nums text-on-gold shadow-[0_1px_2px_rgba(0,0,0,.12)]",
         className,
       )}
     >
@@ -170,7 +171,7 @@ function Nav({ groups, active, label, onNavigate }: Pick<Sidebar3Props, "groups"
                 return (
                   <motion.li key={g.id} data-slot="sidebar-menu-item" data-sidebar="menu-item" className="group/menu-item relative" {...enter(i++)}>
                     <SidebarMenuButton isActive={active === g.id} aria-current={active === g.id ? "page" : undefined} onClick={() => onNavigate(g.id)} className={noInstantHover}>
-                      <Icon />
+                      <Icon className={cn(active === g.id && "text-gold")} />
                       <span className="min-w-0 truncate">{g.label}</span>
                       <Badge n={g.count} className="ml-auto" />
                     </SidebarMenuButton>
@@ -199,8 +200,8 @@ function Nav({ groups, active, label, onNavigate }: Pick<Sidebar3Props, "groups"
                                   <x.icon
                                     aria-hidden
                                     className={cn(
-                                      "transition-[transform,color] duration-200 ease-out group-hover/sub:scale-110 group-hover/sub:!text-foreground motion-reduce:transition-none motion-reduce:group-hover/sub:scale-100",
-                                      active === x.id ? "!text-foreground" : "!text-muted-foreground",
+                                      "transition-[transform,color] duration-200 ease-out group-hover/sub:scale-110 motion-reduce:transition-none motion-reduce:group-hover/sub:scale-100",
+                                      active === x.id ? "!text-gold" : "!text-muted-foreground group-hover/sub:!text-foreground",
                                     )}
                                   />
                                   <span className="min-w-0 truncate">{x.label}</span>
@@ -344,7 +345,7 @@ function Frame({ brand, groups, active: path, onNavigate, user, label, children,
                     {brand.logo}
                   </motion.span>
                   <span className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-semibold">{brand.name}</span>
+                    <span className="truncate text-sm font-semibold"><GoldText>{brand.name}</GoldText></span>
                     {brand.sub ? <span className="truncate text-xs text-muted-foreground">{brand.sub}</span> : null}
                   </span>
                   <Toggle />

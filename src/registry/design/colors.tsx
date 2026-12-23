@@ -6,7 +6,7 @@
  * @tags color, palette, tokens, radix, design-system
  * @height 1200
  * @deps @radix-ui/colors
- * @note Adopted, not proposed — globals.css now defines these scales and every shadcn token resolves to a step, so all 78 entries inherit them. The GustFlow ramp and the old hand-picked oklch values are gone.
+ * @note Adopted, not proposed — globals.css defines these scales. The Black & Gold theme sits on top for greys, primary and ring; the status colours still come from here. The GustFlow ramp and the old hand-picked oklch values are gone.
  */
 import {
   amber, amberDark, grass, grassDark, indigo, indigoDark,
@@ -24,19 +24,19 @@ const STEP_ROLES = [
 
 const SCALES: [string, Record<string, string>, Record<string, string>, string][] = [
   ["slate", slate, slateDark, "Neutral — backgrounds, borders, body text"],
-  ["indigo", indigo, indigoDark, "Accent — primary, ring, focus"],
+  ["indigo", indigo, indigoDark, "Accent, before Black & Gold"],
   ["red", red, redDark, "Destructive — delete, failure"],
   ["amber", amber, amberDark, "Warning — pending, caution"],
   ["grass", grass, grassDark, "Success — completed, healthy"],
 ];
 
 const MAPPING = [
-  ["--background", "slate-1"], ["--card", "slate-2"],
-  ["--muted", "slate-3"], ["--secondary", "slate-4"],
-  ["--border", "slate-6"], ["--input", "slate-7"],
-  ["--primary", "indigo-9"], ["--ring", "indigo-8"],
-  ["--muted-foreground", "slate-11"], ["--foreground", "slate-12"],
-  ["--destructive", "red-9"],
+  ["--background", "neutral"], ["--card", "neutral"],
+  ["--muted", "neutral"], ["--secondary", "neutral"],
+  ["--border", "neutral"], ["--input", "neutral"],
+  ["--primary", "black / white"], ["--ring", "gold"],
+  ["--muted-foreground", "neutral"], ["--foreground", "neutral"],
+  ["--destructive", "red-11 (light)"], ["--gold", "gold"],
 ];
 
 function Scale({

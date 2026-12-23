@@ -35,7 +35,9 @@ export function ScrollRail({
   const measure = useCallback(() => {
     const el = targetRef.current;
     if (!el) return;
-    const ratio = el.clientWidth / Math.max(el.scrollWidth, 1);
+    // One pixel is only rounding, not something to scroll to.
+    const fits = el.scrollWidth - el.clientWidth <= 1;
+    const ratio = fits ? 1 : el.clientWidth / el.scrollWidth;
     const offset = el.scrollLeft / Math.max(el.scrollWidth, 1);
     setMetrics({ ratio: Math.min(ratio, 1), offset });
   }, [targetRef]);
@@ -48,6 +50,8 @@ export function ScrollRail({
     el.addEventListener("scroll", measure, { passive: true });
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    // The table inside can change its width while the box keeps its own.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => {
       el.removeEventListener("scroll", measure);
       observer.disconnect();

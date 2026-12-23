@@ -90,6 +90,7 @@ export function DataTable({
   allow,
   views: savedViews,
   onViewChange,
+  builtInViews,
   columns: givenColumns,
   data: givenData,
   onRowClick: givenRowClick,
@@ -131,7 +132,17 @@ export function DataTable({
 }: DataTableProps) {
   const steady = useSteady(givenColumns, sameColumns);
   const look = useLooks(steady, givenLooks, titleKey, onLookChange, onTypeChange);
-  const { columns: seen, data, source } = useConversions(look.columns, givenData, givenSource);
+  // --- Views --- (first, as a view from code brings its own rows)
+  const tableId = viewId ?? "table";
+  const named = useViews(tableId, savedViews, onViewChange, builtInViews);
+  const viewKey = named.active?.key ?? FIRST_VIEW;
+  const config = named.active?.config;
+  const builtIn = builtInViews?.find((v) => v.key === viewKey);
+  const {
+    columns: seen,
+    data,
+    source,
+  } = useConversions(look.columns, builtIn?.data ?? givenData, givenSource);
   const page = {
     rowId: idOf,
     rowClassName: givenRowClassName,
@@ -187,11 +198,6 @@ export function DataTable({
           )
         : undefined);
 
-  // --- Views ---
-  const tableId = viewId ?? "table";
-  const named = useViews(tableId, savedViews, onViewChange);
-  const viewKey = named.active?.key ?? FIRST_VIEW;
-  const config = named.active?.config;
   const rulesText = JSON.stringify(defaultRules);
   const own = useMemo(
     () => ownView(columns, { rules: defaultRules }),
@@ -604,7 +610,7 @@ export function DataTable({
             clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
             openPanel={openPanel}
             onReset={state.changed ? state.reset : undefined}
-            onSave={state.changed && canChangeViews ? saveForEveryone : undefined}
+            onSave={state.changed && canChangeViews && !builtIn ? saveForEveryone : undefined}
             saving={named.busy}
           />
         )}
@@ -627,7 +633,7 @@ export function DataTable({
           <TypeDialog
             column={newType}
             views={viewsHurt(newType)}
-            preview={() => previewType(newType, data, source)}
+            preview={() => previewType(newType, givenData, source)}
             onClose={() => setNewType(null)}
             onConfirm={() => {
               void giveType!(newType.key, newType.type);

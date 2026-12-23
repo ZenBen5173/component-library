@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { FIRST_VIEW, type Layout, type SavedView, type ViewChange } from "../types";
+import { FIRST_VIEW, isBuiltIn, type Layout, type SavedView, type ViewChange } from "../types";
 
 export const LAYOUT_CHOICES: Record<Layout, { label: string; icon: LucideIcon }> = {
   table: { label: "Table", icon: Table2 },
@@ -68,20 +68,23 @@ function TabFace({ view, layout, on }: { view: SavedView; layout: Layout; on: bo
   );
 }
 
-/** The open view's own menu: name, copy, order, link and delete. */
+/** The open view's own menu: name, copy, order, link and delete. A built-in view has only its link. */
 function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
   const { views, active, edit, busy } = p;
   const [name, setName] = useState(active.name);
   const [sure, setSure] = useState(false);
   const [copied, setCopied] = useState(false);
-  const at = views.indexOf(active);
+  // Views from code keep their place: moving goes among the saved views only.
+  const saved = views.filter((v) => !isBuiltIn(v.key));
+  const at = saved.indexOf(active);
+  const fixed = isBuiltIn(active.key);
   const rename = async () => {
     const next = name.trim();
     if (next && next !== active.name) await edit!.change({ do: "save", ...active, name: next });
     onDone();
   };
   const move = (by: number) => {
-    const keys = views.map((v) => v.key);
+    const keys = saved.map((v) => v.key);
     keys.splice(at + by, 0, keys.splice(at, 1)[0]!);
     void edit!.change({ do: "order", keys });
   };
@@ -109,6 +112,24 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
         </div>
       </div>
     );
+  const link = (
+    <button
+      type="button"
+      className={ITEM}
+      onClick={async () => {
+        await navigator.clipboard.writeText(p.linkTo(active.key));
+        setCopied(true);
+      }}
+    >
+      {copied ? (
+        <Check className="size-4 text-primary" />
+      ) : (
+        <Link className="size-4 text-muted-foreground" />
+      )}
+      {copied ? "Link copied" : "Copy link to view"}
+    </button>
+  );
+  if (fixed) return link;
   return (
     <>
       <form
@@ -147,21 +168,7 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
         <CopyPlus className="size-4 text-muted-foreground" />
         Duplicate
       </button>
-      <button
-        type="button"
-        className={ITEM}
-        onClick={async () => {
-          await navigator.clipboard.writeText(p.linkTo(active.key));
-          setCopied(true);
-        }}
-      >
-        {copied ? (
-          <Check className="size-4 text-primary" />
-        ) : (
-          <Link className="size-4 text-muted-foreground" />
-        )}
-        {copied ? "Link copied" : "Copy link to view"}
-      </button>
+      {link}
       <button type="button" className={ITEM} disabled={busy || at === 0} onClick={() => move(-1)}>
         <ArrowLeft className="size-4 text-muted-foreground" />
         Move left
@@ -169,7 +176,7 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
       <button
         type="button"
         className={ITEM}
-        disabled={busy || at === views.length - 1}
+        disabled={busy || at === saved.length - 1}
         onClick={() => move(1)}
       >
         <ArrowRight className="size-4 text-muted-foreground" />
@@ -230,7 +237,8 @@ function EditableTab({
       dragMomentum={false}
       onPointerDown={(e) => {
         moved.current = false;
-        if (e.pointerType === "mouse" && e.button === 0 && !p.busy) controls.start(e);
+        if (e.pointerType === "mouse" && e.button === 0 && !p.busy && !isBuiltIn(view.key))
+          controls.start(e);
       }}
       onDragStart={() => {
         moved.current = true;

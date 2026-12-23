@@ -6,11 +6,11 @@
  * @tags sidebar, navigation, app, shell, hover, sliding-indicator, collapsible, responsive, must-have
  * @height 720
  * @deps motion, lucide-react, next-themes
- * @note Built on the stock Sidebar's pieces (header, content, footer, menu buttons) and its provider, which brings ⌘/Ctrl B. Hiding is all or nothing, as Claude and Notion do: the rail animates to width 0 while its inner column keeps 16rem, so the menu slides out instead of squeezing; the page then gets a slim top bar holding the same button and the page name. Give every phone/desktop case a width in `animate` — a width left over from the desktop squeezes the phone menu. On phones (under 768px) there is no rail: ☰ in the top bar slides it over a dimmed page. The hidden / shown choice is read after mount (`storageKey`), so the server render matches. The page search is the Search Modal fed with the menu's own pages.
+ * @note Built on the stock Sidebar's pieces (header, content, footer, menu buttons) and its provider, which brings ⌘/Ctrl B. Hiding is all or nothing, as Claude and Notion do: the rail animates to width 0 while its inner column keeps 16rem, so the menu slides out instead of squeezing; the page then gets a slim top bar holding the same button and the page name. Give every phone/desktop case a width in `animate` — a width left over from the desktop squeezes the phone menu. On phones (under 768px) there is no rail: ☰ in the top bar slides it over a dimmed page. The hidden / shown choice is read after mount (`storageKey`), so the server render matches. The page search is the Search Modal fed with the menu's own pages. Every sub-item has its own `icon` (required): muted until active, grows on hover, and shown in the page search. `active` may be a path: the longest menu id it equals or sits under ("/" only exactly) is highlighted.
  * @source src/components/ui/sidebar-3.tsx
  */
 import { useState } from "react";
-import { BarChart3, Boxes, CheckSquare, ClipboardCheck, LayoutDashboard, LogOut, Settings, ShoppingCart, Users } from "lucide-react";
+import { BarChart3, Boxes, CheckSquare, ClipboardCheck, ClipboardList, Contact, FilePlus, FileText, Inbox, LayoutDashboard, LogOut, Send, Settings, ShoppingCart, Tags, Truck, Users } from "lucide-react";
 import { Sidebar3, type Sidebar3Group } from "@/components/ui/sidebar-3";
 
 const GROUPS: Sidebar3Group[] = [
@@ -21,9 +21,9 @@ const GROUPS: Sidebar3Group[] = [
     label: "Approvals",
     icon: ClipboardCheck,
     items: [
-      { id: "waiting", label: "Waiting for me", count: 2 },
-      { id: "mine", label: "My requests" },
-      { id: "new-request", label: "New request" },
+      { id: "waiting", label: "Waiting for me", count: 2, icon: Inbox },
+      { id: "mine", label: "My requests", icon: Send },
+      { id: "new-request", label: "New request", icon: FilePlus },
     ],
   },
   {
@@ -31,9 +31,9 @@ const GROUPS: Sidebar3Group[] = [
     label: "Sales",
     icon: ShoppingCart,
     items: [
-      { id: "stock", label: "Stock & prices" },
-      { id: "customers", label: "Customers" },
-      { id: "quotes", label: "Quotes", count: 3 },
+      { id: "stock", label: "Stock & prices", icon: Tags },
+      { id: "customers", label: "Customers", icon: Contact },
+      { id: "quotes", label: "Quotes", count: 3, icon: FileText },
     ],
   },
   {
@@ -41,8 +41,8 @@ const GROUPS: Sidebar3Group[] = [
     label: "Inventory",
     icon: Boxes,
     items: [
-      { id: "stock-take", label: "Stock take" },
-      { id: "receiving", label: "Receiving" },
+      { id: "stock-take", label: "Stock take", icon: ClipboardList },
+      { id: "receiving", label: "Receiving", icon: Truck },
     ],
   },
   { id: "people", label: "People", icon: Users },

@@ -36,7 +36,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { SPRING, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-export type Sidebar3Item = { id: string; label: string; count?: number };
+/** Every page in the sidebar has its own icon. */
+export type Sidebar3Item = { id: string; label: string; count?: number; icon: LucideIcon };
 /** A group with `items` opens to a list; without, it is a page of its own (its id is the page). */
 export type Sidebar3Group = { id: string; label: string; icon: LucideIcon; items?: Sidebar3Item[]; count?: number };
 
@@ -54,7 +55,25 @@ export interface Sidebar3Props {
   children: React.ReactNode;
 }
 
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+/** "Ctrl" or "⌘"; read after mount so the server and the browser render the same first. */
+function useMod() {
+  const [mod, setMod] = useState("Ctrl");
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setMod("⌘");
+  }, []);
+  return mod;
+}
+
+/** The open page for a path: the longest menu id it equals or sits under ("/" only matches exactly). */
+function activeId(groups: Sidebar3Group[], path: string) {
+  let best = "";
+  for (const g of groups)
+    for (const id of g.items?.length ? g.items.map((x) => x.id) : [g.id]) {
+      const hit = id === path || (id !== "/" && path.startsWith(id.endsWith("/") ? id : id + "/"));
+      if (hit && id.length > best.length) best = id;
+    }
+  return best || path;
+}
 
 type Box = { top: number; left: number; width: number; height: number };
 
@@ -92,6 +111,7 @@ function Badge({ n, className }: { n?: number; className?: string }) {
 
 function Toggle() {
   const { open, openMobile, isMobile, toggleSidebar } = useSidebar();
+  const MOD = useMod();
   // on the phone it closes the slide-over menu
   const shown = isMobile ? openMobile : open;
   const label = isMobile ? (shown ? "Close menu" : "Open menu") : `${shown ? "Hide" : "Show"} menu (${MOD} B)`;
@@ -151,7 +171,7 @@ function Nav({ groups, active, label, onNavigate }: Pick<Sidebar3Props, "groups"
                   <motion.li key={g.id} data-slot="sidebar-menu-item" data-sidebar="menu-item" className="group/menu-item relative" {...enter(i++)}>
                     <SidebarMenuButton isActive={active === g.id} aria-current={active === g.id ? "page" : undefined} onClick={() => onNavigate(g.id)} className={noInstantHover}>
                       <Icon />
-                      <span>{g.label}</span>
+                      <span className="min-w-0 truncate">{g.label}</span>
                       <Badge n={g.count} className="ml-auto" />
                     </SidebarMenuButton>
                   </motion.li>
@@ -164,7 +184,7 @@ function Nav({ groups, active, label, onNavigate }: Pick<Sidebar3Props, "groups"
                 <motion.li key={g.id} data-slot="sidebar-menu-item" data-sidebar="menu-item" className="group/menu-item relative" {...enter(i++)}>
                   <SidebarMenuButton aria-expanded={!isClosed} onClick={() => setClosed((c) => ({ ...c, [g.id]: !isClosed }))} className={noInstantHover}>
                     <Icon />
-                    <span>{g.label}</span>
+                    <span className="min-w-0 truncate">{g.label}</span>
                     {isClosed && total ? <Badge n={total} className="ml-auto" /> : null}
                     <ChevronRight className={cn("size-4 shrink-0 transition-transform duration-200", !(isClosed && total) && "ml-auto", !isClosed && "rotate-90")} />
                   </SidebarMenuButton>
@@ -175,8 +195,15 @@ function Nav({ groups, active, label, onNavigate }: Pick<Sidebar3Props, "groups"
                           {g.items.map((x) => (
                             <SidebarMenuSubItem key={x.id}>
                               <SidebarMenuSubButton asChild isActive={active === x.id} className={cn(noInstantHover, "w-full cursor-pointer")}>
-                                <button type="button" aria-current={active === x.id ? "page" : undefined} onClick={() => onNavigate(x.id)}>
-                                  <span>{x.label}</span>
+                                <button type="button" aria-current={active === x.id ? "page" : undefined} onClick={() => onNavigate(x.id)} className="group/sub">
+                                  <x.icon
+                                    aria-hidden
+                                    className={cn(
+                                      "transition-[transform,color] duration-200 ease-out group-hover/sub:scale-110 group-hover/sub:!text-foreground motion-reduce:transition-none motion-reduce:group-hover/sub:scale-100",
+                                      active === x.id ? "!text-foreground" : "!text-muted-foreground",
+                                    )}
+                                  />
+                                  <span className="min-w-0 truncate">{x.label}</span>
                                   <Badge n={x.count} className="ml-auto" />
                                 </button>
                               </SidebarMenuSubButton>
@@ -256,8 +283,10 @@ function Account({ user }: Pick<Sidebar3Props, "user">) {
   );
 }
 
-function Frame({ brand, groups, active, onNavigate, user, label, children }: Omit<Sidebar3Props, "storageKey">) {
+function Frame({ brand, groups, active: path, onNavigate, user, label, children, instant }: Omit<Sidebar3Props, "storageKey"> & { instant?: boolean }) {
   const isMobile = useIsMobile();
+  const MOD = useMod();
+  const active = useMemo(() => activeId(groups, path), [groups, path]);
   const { open, openMobile, setOpenMobile } = useSidebar();
   const hidden = !isMobile && !open;
   const [searchOpen, setSearchOpen] = useState(false);
@@ -268,15 +297,21 @@ function Frame({ brand, groups, active, onNavigate, user, label, children }: Omi
   const pages = useMemo(
     () =>
       groups.flatMap((g) => {
-        const Icon = g.icon;
-        return (g.items?.length ? g.items.map((x) => ({ id: x.id, name: x.label, meta: g.label })) : [{ id: g.id, name: g.label, meta: undefined }]).map((p) => ({
+        return (g.items?.length ? g.items.map((x) => ({ id: x.id, name: x.label, meta: g.label, Icon: x.icon })) : [{ id: g.id, name: g.label, meta: undefined, Icon: g.icon }]).map(({ Icon: I, ...p }) => ({
           ...p,
-          icon: <Icon className="size-4" />,
+          icon: <I className="size-4" />,
         }));
       }),
     [groups],
   );
   const title = pages.find((p) => p.id === active)?.name ?? brand.name;
+  // Escape closes the phone menu
+  useEffect(() => {
+    if (!isMobile || !openMobile) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpenMobile(false);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [isMobile, openMobile, setOpenMobile]);
   // the rail's width is set in both cases: a width left from the desktop would squeeze the phone menu
   const [vw, setVw] = useState(1024);
   useEffect(() => {
@@ -290,10 +325,10 @@ function Frame({ brand, groups, active, onNavigate, user, label, children }: Omi
     <div className="flex min-h-dvh w-full">
       <motion.aside
         aria-label="Menu"
-        inert={hidden}
+        inert={isMobile ? !openMobile : hidden}
         initial={false}
         animate={isMobile ? { x: openMobile ? 0 : "-105%", width: Math.min(256, Math.round(vw * 0.86)) } : { x: 0, width: hidden ? 0 : 256 }}
-        transition={isMobile ? SPRING.soft : tween("base")}
+        transition={instant ? { duration: 0 } : isMobile ? SPRING.soft : tween("base")}
         className={cn(
           "flex flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
           isMobile ? "fixed inset-y-0 left-0 z-40 shadow-[0_0_40px_rgba(0,0,0,.35)]" : cn("sticky top-0 h-dvh shrink-0", hidden && "border-r-transparent"),
@@ -399,21 +434,35 @@ function Frame({ brand, groups, active, onNavigate, user, label, children }: Omi
 }
 
 export function Sidebar3({ storageKey, ...props }: Sidebar3Props) {
-  const [open, setOpen] = useState(true);
-  // read after mount: the server render has no storage
+  // unknown until the stored choice is read (after mount: the server render has no storage)
+  const [open, setOpen] = useState<boolean | null>(null);
+  // the first stored value is applied without animating; moves after that animate
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (storageKey && localStorage.getItem(storageKey) === "0") setOpen(false);
+    let stored: string | null = null;
+    try {
+      if (storageKey) stored = localStorage.getItem(storageKey);
+    } catch {
+      // storage blocked: keep the default
+    }
+    setOpen(stored !== "0");
+    const f = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(f);
   }, [storageKey]);
   return (
     <SidebarProvider
-      open={open}
+      open={open ?? true}
       onOpenChange={(o) => {
         setOpen(o);
-        if (storageKey) localStorage.setItem(storageKey, o ? "1" : "0");
+        try {
+          if (storageKey) localStorage.setItem(storageKey, o ? "1" : "0");
+        } catch {
+          // storage blocked: the choice lasts this visit only
+        }
       }}
       className="min-h-0"
     >
-      <Frame {...props} />
+      <Frame {...props} instant={!ready} />
     </SidebarProvider>
   );
 }

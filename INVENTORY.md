@@ -1,6 +1,6 @@
 # Component Inventory
 
-**81 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**82 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
 ## controls (10)
 
@@ -61,7 +61,7 @@
 | [Spacing, Radii & Shadows](src/registry/design/spacing-radii-shadows.tsx) | The scales components should pull from, so values stop being invented per component. | spacing, radius, shadow, tokens, design-system |
 | [Typography](src/registry/design/typography.tsx) | Type scale, weights and line heights — plus the case for replacing system-ui with a real typeface. | typography, fonts, scale, design-system |
 
-## App UI (24)
+## App UI (25)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
@@ -83,6 +83,7 @@
 | [Math Curve Loaders](src/registry/app/math-curve-loaders.tsx) | Loading spinners that trace mathematical curves — rose, Lissajous, hypotrochoid, cardioid, Cassini, epitrochoid, butterfly and spiral, each plotted from its own equation. | loading, loader, spinner, svg, math, animated, app, must-have |
 | [OTP Input](src/registry/app/otp-input.tsx) | Six-digit code entry — digits animate in as you type, paste fills every box, backspace walks back. | otp, input, auth, verification, form, app |
 | [Pagination](src/registry/app/pagination.tsx) | Page numbers with a highlight that slides between them on a spring — the same shared-layout trick as the tabs. | pagination, navigation, sliding-indicator, app |
+| [Profile Photo](src/registry/app/profile-photo.tsx) | Upload, change or remove your photo, and see it at once beside your name in a chat and in the @ list. Initials show when there is none. | must-have, versatile, avatars, upload, profile, chat, mention |
 | [Resizable Panels](src/registry/app/resizable-panels.tsx) | Drag-to-resize split panes, nested and persistable — the shell for editors, inspectors and previews. | resizable, split-pane, layout, editor, app |
 | [Search Bar](src/registry/app/search-bar.tsx) | One search box for a whole list: last searches, filter suggestions that turn into chips, matching items with a photo and an add button, and an advanced filter that opens inside the same drop-down from the slider icon on the right. | search, filter, autocomplete, combobox, chips, app, micro-interaction, must-have |
 | [Empty & Error States](src/registry/app/states.tsx) | Empty, no-results, error and 404 states — the screens every app needs and no registry ships. | empty-state, error, 404, loading, app |

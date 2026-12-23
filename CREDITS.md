@@ -49,6 +49,13 @@ Everything else is clear:
 
 - **vengenceui — MIT.** The copyright notice is reproduced in
   [LICENSE-THIRD-PARTY.md](LICENSE-THIRD-PARTY.md), as the licence requires.
+- **`public/people/` portraits — Unsplash License.** Sample faces for Profile
+  Photo by [Vitaly Gariev](https://unsplash.com/photos/ZoSb5J3jU28) (mei),
+  [litoon dev](https://unsplash.com/photos/PjGmtZedbO4) (kumar),
+  [Levi Meir Clancy](https://unsplash.com/photos/nXsEJAVUgPQ) (siti),
+  [Phước Sang](https://unsplash.com/photos/jBqMJdzTcgA) (wong) and
+  [Muhammad Faiz Zulkeflee](https://unsplash.com/photos/KrR7xEn4HV8) (farah).
+  They have no link to the names used with them.
 - **shadcn/ui, Kibo UI, SmoothUI, full-calendar — MIT.**
 - **`src/components/gustflow-table/`** is a port of the author's own work from a
   private project. Fine to publish, but a deliberate decision rather than an

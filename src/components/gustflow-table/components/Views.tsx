@@ -8,16 +8,17 @@
  *   List    one compact line per row
  * Which properties a card or line shows comes from View settings → Card shows.
  */
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { motion } from "motion/react";
 import { ImageOff } from "lucide-react";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "../types";
+import { groupRows, NO_VALUE, type Row } from "../rows";
+import { BOX_HEIGHT, FIRST_SCREEN } from "./TableBody";
 import { CellRenderer } from "./CellRenderer";
 
-type Row = Record<string, unknown>;
-export type Layout = "table" | "board" | "gallery" | "list";
 export type LaneStyle = { pill: string; dot: string; tint: string; strong?: boolean };
 /** What a page can add to its cards (all optional; without them a card is drawn from its columns). */
 export type CardDef = {
@@ -34,8 +35,11 @@ export type CardDef = {
   alert?: (row: Row) => boolean;
 };
 
-const GREY: LaneStyle = { pill: "bg-muted text-foreground", dot: "bg-muted-foreground", tint: "bg-muted/40" };
-const NONE = "No value";
+const GREY: LaneStyle = {
+  pill: "bg-muted text-foreground",
+  dot: "bg-muted-foreground",
+  tint: "bg-muted/40",
+};
 
 function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
   if (!cols.length) return null;
@@ -54,34 +58,62 @@ function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
 }
 
 /* ---------- Board ---------- */
-export function BoardView({ rows, columns, titleCol, groupKey, shown, def, rowId, onOpen, hideEmpty }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; groupKey: string; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void; hideEmpty: boolean }) {
+export function BoardView({
+  rows,
+  columns,
+  titleCol,
+  groupCol,
+  shown,
+  def,
+  rowId,
+  onOpen,
+  hideEmpty,
+}: {
+  rows: Row[];
+  columns: ColumnDef[];
+  titleCol?: ColumnDef;
+  groupCol: ColumnDef;
+  shown: Set<string>;
+  def?: CardDef;
+  rowId: (r: Row) => string;
+  onOpen?: (r: Row) => void;
+  hideEmpty: boolean;
+}) {
   const [more, setMore] = useState<Record<string, number>>({});
-  const col = columns.find((c) => c.key === groupKey);
-  const val = (r: Row) => {
-    const v = r[groupKey];
-    return v == null || v === "" ? NONE : String(v);
-  };
   // the property's own options give the lanes and their order (empty ones too, like Notion); otherwise biggest first
-  const count = new Map<string, number>();
-  rows.forEach((r) => count.set(val(r), (count.get(val(r)) ?? 0) + 1));
-  // rows hold an option's value; its lane shows the option's label
-  const declared = (col?.options ?? []).map((o) => o.value);
-  const name = (lane: string) => col?.options?.find((o) => o.value === lane)?.label ?? lane;
-  const lanes = declared.length ? [...declared, ...[...count.keys()].filter((k) => !declared.includes(k))] : [...count.entries()].sort((a, b) => (a[0] === NONE ? 1 : b[0] === NONE ? -1 : b[1] - a[1] || a[0].localeCompare(b[0]))).map(([k]) => k);
-  const show = lanes.filter((l) => !hideEmpty || count.get(l));
+  const lanes = useMemo(() => {
+    const all = groupRows(rows, groupCol, true);
+    if (groupCol.options?.length) return all;
+    const size = (g: (typeof all)[number]) => (g.value === NO_VALUE ? -1 : g.rows.length);
+    return all.sort((a, b) => size(b) - size(a));
+  }, [rows, groupCol]);
+  const show = lanes.filter((l) => !hideEmpty || l.rows.length);
   const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
   return (
-    <div className="grid gap-3 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${show.length}, minmax(260px, 1fr))` }}>
+    <div
+      className="grid gap-3 overflow-x-auto pb-2"
+      style={{ gridTemplateColumns: `repeat(${show.length}, minmax(260px, 1fr))` }}
+    >
       {show.map((lane) => {
-        const st = def?.lane?.(groupKey, name(lane)) ?? GREY;
-        const list = rows.filter((r) => val(r) === lane);
-        const max = more[lane] ?? 20;
+        const { value, label, rows: list } = lane;
+        const st = def?.lane?.(groupCol.key, label) ?? GREY;
+        const max = more[value] ?? 20;
         return (
-          <section key={lane} aria-label={name(lane)} className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", st.tint)}>
+          <section
+            key={value}
+            aria-label={label}
+            className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", st.tint)}
+          >
             <span className="flex items-center gap-2.5 px-1 py-1">
-              <span className={cn("inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-sm font-medium", st.pill, st.strong && "font-semibold")}>
+              <span
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-sm font-medium",
+                  st.pill,
+                  st.strong && "font-semibold",
+                )}
+              >
                 <span className={cn("size-2 shrink-0 rounded-full", st.dot)} />
-                {name(lane)}
+                {label}
               </span>
               <span className="text-sm text-muted-foreground tabular-nums">{list.length}</span>
             </span>
@@ -102,15 +134,25 @@ export function BoardView({ rows, columns, titleCol, groupKey, shown, def, rowId
                   def.render(r, shown)
                 ) : (
                   <>
-                    <span className="line-clamp-2 text-sm font-medium">{String(titleCol ? r[titleCol.key] ?? "" : "") || "Untitled"}</span>
-                    {def?.subtitle ? <span className="truncate text-xs text-muted-foreground">{def.subtitle(r)}</span> : null}
+                    <span className="line-clamp-2 text-sm font-medium">
+                      {String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled"}
+                    </span>
+                    {def?.subtitle ? (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {def.subtitle(r)}
+                      </span>
+                    ) : null}
                     <Fields cols={fieldCols} row={r} />
                   </>
                 )}
               </motion.button>
             ))}
             {list.length > max ? (
-              <button type="button" onClick={() => setMore({ ...more, [lane]: max + 20 })} className="rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setMore({ ...more, [value]: max + 20 })}
+                className="rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+              >
                 Show {Math.min(20, list.length - max)} more of {list.length - max}
               </button>
             ) : null}
@@ -121,18 +163,66 @@ export function BoardView({ rows, columns, titleCol, groupKey, shown, def, rowId
   );
 }
 
+/** The rest of a long list, a step at a time. */
+export function ShowMore({
+  left,
+  step,
+  onMore,
+}: {
+  left: number;
+  step: number;
+  onMore: () => void;
+}) {
+  if (left <= 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={onMore}
+      className="mt-3 w-full rounded-md border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+    >
+      Show {Math.min(step, left)} more of {left.toLocaleString("en")}
+    </button>
+  );
+}
+
 /* ---------- Gallery (the library's Data Catalogue card) ---------- */
 function Picture({ src, alt }: { src?: string; alt: string }) {
   const [bad, setBad] = useState(false);
   return src && !bad ? (
-    <img src={src} alt={alt} loading="lazy" draggable={false} onError={() => setBad(true)} className="size-full object-cover transition-transform duration-500 ease-out group-hover/card:scale-[1.06]" />
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      draggable={false}
+      onError={() => setBad(true)}
+      className="size-full object-cover transition-transform duration-500 ease-out group-hover/card:scale-[1.06]"
+    />
   ) : (
-    <span aria-hidden className="grid size-full place-items-center bg-muted text-muted-foreground/60">
+    <span
+      aria-hidden
+      className="grid size-full place-items-center bg-muted text-muted-foreground/60"
+    >
       <ImageOff className="size-8" strokeWidth={1.25} />
     </span>
   );
 }
-export function GalleryView({ rows, columns, titleCol, shown, def, rowId, onOpen }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void }) {
+export function GalleryView({
+  rows,
+  columns,
+  titleCol,
+  shown,
+  def,
+  rowId,
+  onOpen,
+}: {
+  rows: Row[];
+  columns: ColumnDef[];
+  titleCol?: ColumnDef;
+  shown: Set<string>;
+  def?: CardDef;
+  rowId: (r: Row) => string;
+  onOpen?: (r: Row) => void;
+}) {
   const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
   // a long list draws in steps of 60, so a thousand rows don't all animate in at once
   const [max, setMax] = useState(60);
@@ -143,82 +233,141 @@ export function GalleryView({ rows, columns, titleCol, shown, def, rowId, onOpen
   };
   return (
     <>
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
-      {rows.slice(0, max).map((r, i) => {
-        const title = String(titleCol ? r[titleCol.key] ?? "" : "");
-        return (
-          <motion.article
-            key={rowId(r) || i}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...tween("slow"), delay: Math.min(i, 12) * 0.035 }}
-            onPointerMove={track}
-            onClick={onOpen ? () => onOpen(r) : undefined}
-            className={cn(
-              "group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-[translate,border-color,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:border-foreground/20 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,.45)]",
-              def?.alert?.(r) ? "border-red-500/60" : "border-border",
-              onOpen && "cursor-pointer",
-            )}
-          >
-            <span aria-hidden className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100" style={{ background: "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)" }} />
-            {def?.image ? (
-              <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
-                <Picture src={def.image(r)} alt={title} />
-              </div>
-            ) : null}
-            <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-              {def?.render ? (
-                def.render(r, shown)
-              ) : (
-                <>
-                  <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">{title || "Untitled"}</h3>
-                  {def?.subtitle ? <p className="-mt-1 truncate text-xs text-muted-foreground">{def.subtitle(r)}</p> : null}
-                  <Fields cols={fieldCols} row={r} />
-                </>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
+        {rows.slice(0, max).map((r, i) => {
+          const title = String(titleCol ? (r[titleCol.key] ?? "") : "");
+          return (
+            <motion.article
+              key={rowId(r) || i}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...tween("slow"), delay: Math.min(i, 12) * 0.035 }}
+              onPointerMove={track}
+              onClick={onOpen ? () => onOpen(r) : undefined}
+              className={cn(
+                "group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-[translate,border-color,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:border-foreground/20 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,.45)]",
+                def?.alert?.(r) ? "border-red-500/60" : "border-border",
+                onOpen && "cursor-pointer",
               )}
-            </div>
-          </motion.article>
-        );
-      })}
-    </div>
-    {rows.length > max ? (
-      <button type="button" onClick={() => setMax(max + 60)} className="mt-3 w-full rounded-md border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-        Show {Math.min(60, rows.length - max)} more of {(rows.length - max).toLocaleString()}
-      </button>
-    ) : null}
+            >
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
+                style={{
+                  background:
+                    "radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), color-mix(in oklab, var(--foreground) 7%, transparent), transparent 70%)",
+                }}
+              />
+              {def?.image ? (
+                <div className="relative aspect-[4/3] overflow-hidden border-b border-border bg-muted">
+                  <Picture src={def.image(r)} alt={title} />
+                </div>
+              ) : null}
+              <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+                {def?.render ? (
+                  def.render(r, shown)
+                ) : (
+                  <>
+                    <h3 className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+                      {title || "Untitled"}
+                    </h3>
+                    {def?.subtitle ? (
+                      <p className="-mt-1 truncate text-xs text-muted-foreground">
+                        {def.subtitle(r)}
+                      </p>
+                    ) : null}
+                    <Fields cols={fieldCols} row={r} />
+                  </>
+                )}
+              </div>
+            </motion.article>
+          );
+        })}
+      </div>
+      <ShowMore left={rows.length - max} step={60} onMore={() => setMax(max + 60)} />
     </>
   );
 }
 
 /* ---------- List ---------- */
-export function ListView({ rows, columns, titleCol, shown, def, rowId, onOpen }: { rows: Row[]; columns: ColumnDef[]; titleCol?: ColumnDef; shown: Set<string>; def?: CardDef; rowId: (r: Row) => string; onOpen?: (r: Row) => void }) {
+export function ListView({
+  rows,
+  columns,
+  titleCol,
+  shown,
+  def,
+  rowId,
+  onOpen,
+}: {
+  rows: Row[];
+  columns: ColumnDef[];
+  titleCol?: ColumnDef;
+  shown: Set<string>;
+  def?: CardDef;
+  rowId: (r: Row) => string;
+  onOpen?: (r: Row) => void;
+}) {
   const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
+  const box = useRef<HTMLDivElement>(null);
+  // Only the lines on screen exist, as in the table, so ten thousand rows open as fast as ten.
+  const virtual = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => box.current,
+    estimateSize: () => 41,
+    getItemKey: (i) => (rows[i] && rowId(rows[i])) || i,
+    overscan: 8,
+    initialRect: FIRST_SCREEN,
+    useFlushSync: false,
+  });
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {rows.map((r, i) => (
-        <motion.button
-          key={rowId(r) || i}
-          type="button"
-          onClick={() => onOpen?.(r)}
-          initial={{ opacity: 0, x: -6 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ ...tween("base"), delay: Math.min(i, 12) * 0.02 }}
-          className={cn("group/line flex w-full min-w-0 items-center gap-4 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50", i > 0 && "border-t border-border")}
-        >
-          <span className={cn("size-1.5 shrink-0 rounded-full transition-transform group-hover/line:scale-150", def?.alert?.(r) ? "bg-red-500" : "bg-muted-foreground/40")} />
-          <span className="min-w-40 flex-1 truncate text-sm font-medium">{String(titleCol ? r[titleCol.key] ?? "" : "") || "Untitled"}</span>
-          {fieldCols.length ? (
-            // what doesn't fit fades out at the right edge instead of being cut off
-            <span className="hidden min-w-0 items-center gap-4 overflow-hidden pr-6 [mask-image:linear-gradient(to_left,transparent,black_1.5rem)] sm:flex">
-              {fieldCols.map((c) => (
-                <span key={c.key} className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
-                  <CellRenderer column={c} value={r[c.key]} row={r} isWrapped={false} />
+    <div
+      ref={box}
+      className="overflow-y-auto rounded-lg border border-border bg-card"
+      style={{ maxHeight: BOX_HEIGHT }}
+    >
+      <div className="relative" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((v) => {
+          const r = rows[v.index];
+          if (!r) return null;
+          return (
+            <button
+              key={v.key}
+              ref={virtual.measureElement}
+              data-index={v.index}
+              type="button"
+              onClick={() => onOpen?.(r)}
+              style={{ transform: `translateY(${v.start}px)` }}
+              className={cn(
+                "group/line absolute left-0 top-0 flex w-full min-w-0 items-center gap-4 px-3 py-2.5 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50",
+                v.index > 0 && "border-t border-border",
+              )}
+            >
+              <span
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full transition-transform group-hover/line:scale-150",
+                  def?.alert?.(r) ? "bg-red-500" : "bg-muted-foreground/40",
+                )}
+              />
+              <span className="min-w-40 flex-1 truncate text-sm font-medium">
+                {String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled"}
+              </span>
+              {fieldCols.length ? (
+                // what doesn't fit fades out at the right edge instead of being cut off
+                <span className="hidden min-w-0 items-center gap-4 overflow-hidden pr-6 [mask-image:linear-gradient(to_left,transparent,black_1.5rem)] sm:flex">
+                  {fieldCols.map((c) => (
+                    <span
+                      key={c.key}
+                      className="max-w-48 shrink-0 truncate text-xs text-muted-foreground"
+                    >
+                      <CellRenderer column={c} value={r[c.key]} row={r} isWrapped={false} />
+                    </span>
+                  ))}
                 </span>
-              ))}
-            </span>
-          ) : null}
-        </motion.button>
-      ))}
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

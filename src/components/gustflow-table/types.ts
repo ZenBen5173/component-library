@@ -23,9 +23,16 @@ export const FILTER_OPERATORS = [
 
 export type FilterOperator =
   | (typeof FILTER_OPERATORS)[number]["value"]
-  | "gt" | "gte" | "lt" | "lte"
-  | "before" | "after" | "on_or_before" | "on_or_after"
-  | "is_checked" | "is_unchecked";
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "before"
+  | "after"
+  | "on_or_before"
+  | "on_or_after"
+  | "is_checked"
+  | "is_unchecked";
 
 /**
  * The conditions each kind of column can be asked about.
@@ -121,13 +128,34 @@ export const VALUELESS_OPERATORS: FilterOperator[] = [
 
 export const COLUMN_TYPES = [
   // Notion's property types, less the two that cannot stand alone.
-  "text", "number", "select", "multi_select", "status", "date", "person",
-  "files", "checkbox", "url", "email", "phone",
-  "created_time", "created_by", "last_edited_time", "last_edited_by",
-  "button", "place", "id",
+  "text",
+  "number",
+  "select",
+  "multi_select",
+  "status",
+  "date",
+  "person",
+  "files",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+  "created_time",
+  "created_by",
+  "last_edited_time",
+  "last_edited_by",
+  "button",
+  "place",
+  "id",
   // Earlier names, kept so existing tables keep working. Each behaves as the
   // Notion type it corresponds to.
-  "title", "boolean", "badge", "department", "record", "priority", "role",
+  "title",
+  "boolean",
+  "badge",
+  "department",
+  "record",
+  "priority",
+  "role",
   "actions",
 ] as const;
 
@@ -139,10 +167,25 @@ export const COLUMN_TYPES = [
  * with no relations there is nothing for it to reach.
  */
 export const CHANGEABLE_COLUMN_TYPES = [
-  "text", "number", "select", "multi_select", "status", "date", "person",
-  "files", "checkbox", "url", "email", "phone",
-  "created_time", "created_by", "last_edited_time", "last_edited_by",
-  "button", "place", "id",
+  "text",
+  "number",
+  "select",
+  "multi_select",
+  "status",
+  "date",
+  "person",
+  "files",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+  "created_time",
+  "created_by",
+  "last_edited_time",
+  "last_edited_by",
+  "button",
+  "place",
+  "id",
 ] as const;
 
 // "title" is kept in the union for backward compat but treated as "text" with clickable styling.
@@ -209,7 +252,11 @@ export interface ColumnDef {
 // --- DataTable props ---
 
 /** A small coloured label on a catalogue card, e.g. stock per unit. */
-export type CatalogueChip = { label: string; tone?: "ok" | "warn" | "bad" | "neutral"; title?: string };
+export type CatalogueChip = {
+  label: string;
+  tone?: "ok" | "warn" | "bad" | "neutral";
+  title?: string;
+};
 
 /** How a row becomes a picture card in the Catalogue view. */
 export interface CatalogueDef {
@@ -224,12 +271,86 @@ export interface CatalogueDef {
   /** A corner ribbon that opens to its word on hover, e.g. "Clearance". */
   ribbon?: (row: Record<string, unknown>) => { text: string; color?: string } | undefined;
   /** One button that rises in when the card is hovered. */
-  action?: { label: string; doneLabel?: string; icon?: ReactNode; onClick: (row: Record<string, unknown>) => void };
+  action?: {
+    label: string;
+    doneLabel?: string;
+    icon?: ReactNode;
+    onClick: (row: Record<string, unknown>) => void;
+  };
   /** Which view opens first. Default "catalogue". */
   defaultView?: "catalogue" | "table";
 }
 
+/** How the rows are drawn. */
+export const LAYOUTS = ["table", "board", "gallery", "list"] as const;
+export type Layout = (typeof LAYOUTS)[number];
+
+/**
+ * Everything one view of a table keeps . A view changes how the rows are shown, never
+ * which rows or fields a person may see: the database decided that before the rows got here.
+ */
+export type TableView = {
+  /** null: the layout the table itself opens with. */
+  layout: Layout | null;
+  sort: Array<{ key: string; dir: SortDir }>;
+  rules: FilterRule[];
+  conjunction: FilterConjunction;
+  hidden: string[];
+  order: string[];
+  groupBy: string | null;
+  /** The column a board makes its lanes from; null: the table's own choice. */
+  board: string | null;
+  hideEmpty: boolean;
+  /** Columns shown on cards and list lines; null: the table's own choice. */
+  card: string[] | null;
+  widths: Record<string, number>;
+  wrap: string[];
+  /** The sum, average and so on under a column; null: none, also where the column declares one. */
+  totals: Record<string, ColumnAggregate | null>;
+};
+
+/** The view every table has. It can be renamed and changed, but not deleted. */
+export const FIRST_VIEW = "default";
+
+/** One named view, shared by everyone who can open the table. */
+export type SavedView = {
+  /** FIRST_VIEW or the id the database gave it. */
+  key: string;
+  name: string;
+  /** Goes up on each save, so one person cannot overwrite another's change unseen. 0: never saved. */
+  version: number;
+  /** null: as the module's own screen sets the table up. */
+  config: TableView | null;
+};
+
+/** A change to a table's views, for everyone. The server checks the permission and shape of each. */
+export type ViewChange =
+  | { do: "add"; name: string; config: TableView }
+  | { do: "save"; key: string; name: string; version: number; config: TableView | null }
+  | { do: "delete"; key: string }
+  | { do: "order"; keys: string[] };
+
+export type ViewChangeResult =
+  { ok: true; key?: string; version?: number } | { ok: false; message: string };
+
+/** What this person may do with the table, worked out on the server from their permissions. */
+export type TableAllow = {
+  /** Download, print or copy the rows. */
+  export: boolean;
+  /** Change sort, filters, columns and grouping, and add, save or delete views for everyone. */
+  editView: boolean;
+};
+
 export interface DataTableProps {
+  /**
+   * Permissions for this table . Module screens must pass it. Without editView the
+   * person can switch between the shared views, search, scroll and open rows, nothing else.
+   */
+  allow?: TableAllow;
+  /** The views saved for everyone, in tab order, FIRST_VIEW among them. Without it there are no tabs. */
+  views?: SavedView[];
+  /** Only with editView: adds, saves, deletes or reorders views for everyone. */
+  onViewChange?: (change: ViewChange) => Promise<ViewChangeResult>;
   columns: ColumnDef[];
   data: Record<string, unknown>[];
   onRowClick?: ((row: Record<string, unknown>) => void) | null;
@@ -270,7 +391,7 @@ export interface DataTableProps {
   /** the page's parts of the view settings menu (layout Table / Board, its own group-by, card fields). */
   view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
   /** the layouts this table offers under View settings → Layout (first one opens first). */
-  layouts?: import("./components/Views").Layout[];
+  layouts?: Layout[];
   /** Gallery as the library's Catalogue card: picture, chips, ribbon, one action, ticking. Without `layouts` it gives Gallery and Table. */
   catalogue?: CatalogueDef;
   /** how rows look as cards in Board / Gallery / List. */
@@ -279,19 +400,11 @@ export interface DataTableProps {
   groupBy?: string | null;
   /** drawn at the right of the toolbar, just before its icons (e.g. the "1 rule" chip). */
   beforeTools?: ReactNode;
-  /** tables with the same id share one set of filters (e.g. a table and a board of the same rows). */
-  filterId?: string;
   /** the filter to start with, until the person changes it. */
   defaultRules?: FilterRule[];
   loading?: boolean;
   emptyState?: ReactNode;
   searchable?: boolean;
-  /**
-   * Page the rows. On by default. Turning it off renders the whole result set
-   * into the virtualised body instead — which the flag used to claim to do and
-   * did not, because nothing read it.
-   */
-  paginated?: boolean;
   /**
    * Sprint 4.3 — sticky-pin the first non-actions column to the left so
    * it stays visible when the table scrolls horizontally. Off by default.
@@ -317,11 +430,6 @@ export interface DataTableProps {
    * action menu. v1 supports bulk-delete; bulk-edit can be added by
    * passing a future `onEdit` member.
    */
-  /**
-   * Rows per page. Was fixed at 25 inside a shim, so every table in every app
-   * got the same page length regardless of row height or screen.
-   */
-  pageSize?: number;
   bulkActions?: {
     onDelete?: (rowIds: string[]) => Promise<void> | void;
     /**

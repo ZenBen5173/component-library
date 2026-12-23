@@ -17,6 +17,8 @@ import {
 } from "./types";
 import { sameColumns, useDataTable, useSteady, useSteadyCallback } from "./useDataTable";
 import { useViews, viewLink } from "./useViews";
+import { useLooks } from "./useLooks";
+import { Currency } from "./looks";
 import { fullOrder, ownView } from "./view";
 import type { Row } from "./rows";
 import { BoardView, GalleryView, ListView } from "./components/Views";
@@ -113,8 +115,33 @@ export function DataTable({
   layouts: givenLayouts,
   cards,
   catalogue,
+  source,
+  looks: givenLooks,
+  onLookChange,
+  currency,
 }: DataTableProps) {
-  const columns = useSteady(givenColumns, sameColumns);
+  const steady = useSteady(givenColumns, sameColumns);
+  const look = useLooks(steady, givenLooks, titleKey, onLookChange);
+  const seen = look.columns;
+  // On a long list only what the server can do is offered. A row under several groups cannot be.
+  const columns = useMemo(
+    () =>
+      source
+        ? seen.map((c) => {
+            const can = source.keys.includes(c.key);
+            const group = can && c.type !== "multi_select" && canGroup(c);
+            return can && group === canGroup(c)
+              ? c
+              : {
+                  ...c,
+                  sortable: can ? c.sortable : false,
+                  filterable: can ? c.filterable : false,
+                  groupable: group,
+                };
+          })
+        : seen,
+    [seen, source],
+  );
   const rowId = useSteadyCallback(givenRowId);
   // Without editView the person sees the shared views as they are, and nothing kept in
   // this browser applies. Without export there is no download, print or copy.
@@ -159,8 +186,9 @@ export function DataTable({
     scope: viewKey,
     rowId,
     pageGroup,
+    source,
   });
-  const { view, rows } = state;
+  const { view, rows, remote } = state;
   const layoutFrom = (l: Layout | null): Layout =>
     l && layouts?.includes(l) ? l : (layouts?.[0] ?? "table");
   const layout = layoutFrom(view.layout);
@@ -367,9 +395,27 @@ export function DataTable({
     typeof exportable === "string"
       ? exportable
       : (viewId ?? "export").replace(/^sh-/, "").split(":")[0]!;
-  const exportRows = (format: "xlsx" | "csv" | "pdf" | "copy" | "json") => {
-    const cols = shownColumns.filter((c) => c.type !== "actions");
-    const list = tickedRows.length ? tickedRows : rows;
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState<string | null>(null);
+  const exportRows = async (format: "xlsx" | "csv" | "pdf" | "copy" | "json") => {
+    // A file keeps the names from the code, so a new heading never breaks what reads it.
+    const cols = shownColumns
+      .filter((c) => c.type !== "actions")
+      .map((c) => (c.ownLabel ? { ...c, label: c.ownLabel } : c));
+    let list = tickedRows.length ? tickedRows : rows;
+    setExportNote(null);
+    if (remote && !tickedRows.length) {
+      // A download holds the whole list, not only what was scrolled to.
+      setExporting(true);
+      const all = await remote.loadAll();
+      setExporting(false);
+      if (typeof all === "string") return setExportNote(all);
+      list = all;
+      if (remote.total !== null && all.length < remote.total)
+        setExportNote(
+          `Only the first ${all.length.toLocaleString("en")} of ${remote.total.toLocaleString("en")} rows were taken. Filter the list to get the rest.`,
+        );
+    }
     if (format === "xlsx") return downloadXlsx(list, cols, exportName);
     if (format === "json") return downloadJson(list, cols, exportName);
     if (format === "pdf") return printRows(list, cols, exportName);
@@ -415,270 +461,326 @@ export function DataTable({
   // The row is there for any table with numbers, so there is somewhere to choose a total.
   const hasFooter =
     !noTotals && shownColumns.some((c) => c.type === "number" || state.totals[c.key] != null);
-  const inAll = Math.max(data.length, knownTotal ?? 0);
+  const inAll = remote ? (remote.total ?? rows.length) : Math.max(data.length, knownTotal ?? 0);
+  const summed =
+    hasFooter && shownColumns.some((c) => view.totals[c.key] && view.totals[c.key] !== "count");
+  // Another question's rows start at the top.
+  const shownKey = remote?.shownKey;
+  useEffect(() => {
+    if (shownKey !== undefined) scrollRef.current?.scrollTo({ top: 0 });
+  }, [shownKey]);
 
   return (
-    <div>
-      {searchable && (
-        <Toolbar
-          leading={
-            tabs || leading ? (
-              <>
-                {tabs}
-                {leading}
-              </>
-            ) : undefined
-          }
-          beforeTools={beforeTools}
-          hideSearch={hideSearch}
-          search={state.search}
-          setSearch={(q) => {
-            state.setSearch(q);
-            onSearchChange?.(q);
-          }}
-          searchOpen={state.searchOpen}
-          toggleSearchOpen={state.toggleSearchOpen}
-          allColumns={locked ? undefined : columns}
-          hiddenColumns={locked ? undefined : new Set(view.hidden)}
-          toggleColumn={locked ? undefined : state.toggleColumn}
-          columnOrder={view.order}
-          hasSort={sortButton ? sortButton.active : view.sort.length > 0}
-          hasFilters={filterButton ? filterButton.active : view.rules.length > 0}
-          // the icons open (and close) an empty panel; nothing is sorted or filtered until the person adds it
-          onOpenSort={locked ? undefined : (sortButton?.onClick ?? (() => askFor("sort", true)))}
-          onOpenFilter={
-            locked ? undefined : (filterButton?.onClick ?? (() => askFor("filter", true)))
-          }
-          onExportCsv={exportable && canExport ? () => exportRows("csv") : undefined}
-          onExport={canExport ? exportRows : undefined}
-          onImport={
-            onImport
-              ? async (src) => {
-                  const { rows } = await readImport(src, columns);
-                  await onImport(rows);
-                  return rows.length;
-                }
-              : undefined
-          }
-          view={locked ? undefined : viewParts}
-          groupBy={state.groupBy}
-          setGroupBy={locked || pageGroup !== undefined ? undefined : state.setGroupBy}
-          selectedCount={tickedRows.length}
-          onClearSelection={bulkActions ? state.clearTicks : undefined}
-          onBulkDelete={bulkActions?.onDelete ? deleteTicked : undefined}
-        />
-      )}
-
-      {below}
-
-      {locked && (
-        <p className="mb-2 text-xs text-muted-foreground empty:hidden">
-          {lockedSummary(columns, view.sort, view.rules, state.groupBy)}
-        </p>
-      )}
-      {!locked && (
-        <ViewBar
-          columns={columns}
-          sort={view.sort}
-          setSort={(sort) => state.set({ sort })}
-          rules={view.rules}
-          setRules={(rules) => state.set({ rules })}
-          conjunction={view.conjunction}
-          setConjunction={(conjunction) => state.set({ conjunction })}
-          groupByColumn={isTable ? state.groupColumn : null}
-          clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
-          openPanel={openPanel}
-          onReset={state.changed ? state.reset : undefined}
-          onSave={state.changed && canChangeViews ? saveForEveryone : undefined}
-          saving={named.busy}
-        />
-      )}
-      {named.problem && (
-        <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
-          {named.problem}
-        </p>
-      )}
-
-      {/* Board, gallery and list draw the same rows, after search, filter and sort. */}
-      {!isTable &&
-        (rows.length === 0 ? (
-          nothing
-        ) : layout === "board" && boardColumn ? (
-          <BoardView {...cardProps} groupCol={boardColumn} hideEmpty={view.hideEmpty} />
-        ) : layout === "list" ? (
-          <ListView {...cardProps} />
-        ) : catalogue ? (
-          <CatalogueGrid
-            // a new filter replays the entrance rather than leaving old cards in place
-            key={rows.length}
-            rows={rows}
-            columns={columns}
-            def={catalogue}
-            titleKey={titleKey}
-            rowId={rowId}
-            rowClassName={rowClassName}
-            onRowClick={actions.open}
-            selectedIds={bulkActions ? state.ticked : undefined}
-            onToggle={actions.tick}
-          />
-        ) : (
-          <GalleryView {...cardProps} />
-        ))}
-
-      {isTable && (
-        <div ref={gridRef} style={widthVars}>
-          <div
-            ref={scrollRef}
-            onScroll={() => {
-              // The totals sit below the rows, so their sideways place follows the rows'.
-              if (footerRef.current) footerRef.current.scrollLeft = scrollRef.current!.scrollLeft;
+    <Currency value={currency}>
+      <div aria-busy={remote ? remote.waiting || exporting : undefined}>
+        {searchable && (
+          <Toolbar
+            leading={
+              tabs || leading ? (
+                <>
+                  {tabs}
+                  {leading}
+                </>
+              ) : undefined
+            }
+            beforeTools={beforeTools}
+            hideSearch={hideSearch}
+            search={state.search}
+            setSearch={(q) => {
+              state.setSearch(q);
+              onSearchChange?.(q);
             }}
-            className={cn(
-              "no-native-scrollbar w-full min-w-0 overflow-auto overscroll-x-contain border border-[var(--border)] text-sm",
-              hasFooter ? "rounded-t-lg border-b-0" : "rounded-lg",
-            )}
-            style={{ maxHeight: BOX_HEIGHT }}
-          >
-            <div
-              role="table"
-              aria-label={named.active?.name ?? "Rows"}
-              aria-rowcount={rows.length + 1}
-              aria-colcount={shownColumns.length}
-              style={{ minWidth: "var(--wt)" }}
-            >
-              <ColumnHeaderRow
-                selectionHeader={
-                  bulkActions ? (
-                    <div
-                      role="columnheader"
-                      className="flex shrink-0 items-center justify-center border-r border-[var(--border)] px-2"
-                      style={{ width: TICK_WIDTH }}
-                    >
-                      <Checkbox
-                        aria-label="Select all"
-                        checked={allTicked}
-                        onCheckedChange={allTicked === true ? state.clearTicks : state.tickAll}
-                        animateIn={false}
-                      />
-                    </div>
-                  ) : undefined
-                }
-                columns={shownColumns}
-                widths={widths}
-                sort={view.sort}
-                toggleSort={state.toggleSort}
-                rules={view.rules}
-                onFilterColumn={filterColumn}
-                toggleColumn={state.toggleColumn}
-                wrapped={wrapped}
-                toggleWrap={state.toggleWrap}
-                onResize={resize}
-                setColumnOrder={(order) => state.set({ order })}
-                columnOrder={view.order}
-                frozen={frozen}
-                locked={locked}
-                bodyRef={scrollRef}
-                groupBy={state.groupBy}
-                setGroupBy={state.setGroupBy}
-                onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
-                onChangeType={
-                  editColumn && canChangeType
-                    ? (key, type: ColumnType) =>
-                        // A total over what is now text means nothing.
-                        editColumn(key, (c) => ({
-                          type,
-                          aggregate: type === "number" ? c.aggregate : undefined,
-                        }))
-                    : undefined
-                }
-                onSetIcon={editColumn && ((key, icon) => editColumn(key, () => ({ icon })))}
-                onSetIdPrefix={
-                  editColumn && ((key, idPrefix) => editColumn(key, () => ({ idPrefix })))
-                }
-              />
-              {loading ? (
-                Array.from({ length: 5 }, (_, i) => (
-                  <div key={i} role="row" className="flex border-t border-[var(--border)]">
-                    {bulkActions && <div role="cell" style={{ width: TICK_WIDTH }} />}
-                    {shownColumns.map((col, index) => (
-                      <div
-                        key={col.key}
-                        role="cell"
-                        className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0"
-                        style={widthStyle(index)}
-                      >
-                        <Skeleton className="h-4 w-3/4" />
-                      </div>
-                    ))}
-                  </div>
-                ))
-              ) : rows.length > 0 ? (
-                <TableBody
-                  // A view opens at its top, not where the last one was scrolled to.
-                  key={viewKey}
-                  scroller={scrollRef}
-                  rows={rows}
-                  groups={state.groupColumn ? state.groups : null}
-                  groupLabel={state.groupColumn?.label ?? ""}
-                  collapsed={state.collapsed}
-                  onToggleGroup={state.toggleGroup}
-                  rowId={rowId}
-                  rowClassName={rowClassName}
-                  columns={shownColumns}
-                  shown={windowed}
-                  ticked={canTick ? state.ticked : NO_TICKS}
-                  wrapped={wrapped}
-                  titleKey={titleKey}
-                  frozen={frozen}
-                  actions={actions}
-                />
-              ) : null}
-            </div>
-            {!loading && rows.length === 0 && <div className="sticky left-0">{nothing}</div>}
-          </div>
+            searchOpen={state.searchOpen}
+            toggleSearchOpen={state.toggleSearchOpen}
+            allColumns={locked ? undefined : columns}
+            hiddenColumns={locked ? undefined : new Set(view.hidden)}
+            toggleColumn={locked ? undefined : state.toggleColumn}
+            columnOrder={view.order}
+            hasSort={sortButton ? sortButton.active : view.sort.length > 0}
+            hasFilters={filterButton ? filterButton.active : view.rules.length > 0}
+            // the icons open (and close) an empty panel; nothing is sorted or filtered until the person adds it
+            onOpenSort={locked ? undefined : (sortButton?.onClick ?? (() => askFor("sort", true)))}
+            onOpenFilter={
+              locked ? undefined : (filterButton?.onClick ?? (() => askFor("filter", true)))
+            }
+            onExportCsv={exportable && canExport ? () => exportRows("csv") : undefined}
+            onExport={canExport ? exportRows : undefined}
+            onImport={
+              onImport
+                ? async (src) => {
+                    const { rows } = await readImport(src, columns);
+                    await onImport(rows);
+                    return rows.length;
+                  }
+                : undefined
+            }
+            view={locked ? undefined : viewParts}
+            groupBy={state.groupBy}
+            setGroupBy={locked || pageGroup !== undefined ? undefined : state.setGroupBy}
+            selectedCount={tickedRows.length}
+            onClearSelection={bulkActions ? state.clearTicks : undefined}
+            onBulkDelete={bulkActions?.onDelete ? deleteTicked : undefined}
+          />
+        )}
 
-          {/* Totals, below the scroller: inside it, rows would slide underneath and be cut in half. */}
-          {hasFooter && (
+        {below}
+
+        {locked && (
+          <p className="mb-2 text-xs text-muted-foreground empty:hidden">
+            {lockedSummary(columns, view.sort, view.rules, state.groupBy)}
+          </p>
+        )}
+        {!locked && (
+          <ViewBar
+            columns={columns}
+            sort={view.sort}
+            setSort={(sort) => state.set({ sort })}
+            rules={view.rules}
+            setRules={(rules) => state.set({ rules })}
+            conjunction={view.conjunction}
+            setConjunction={(conjunction) => state.set({ conjunction })}
+            groupByColumn={isTable ? state.groupColumn : null}
+            clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
+            openPanel={openPanel}
+            onReset={state.changed ? state.reset : undefined}
+            onSave={state.changed && canChangeViews ? saveForEveryone : undefined}
+            saving={named.busy}
+          />
+        )}
+        {view.rules.some((r) => !columns.some((c) => c.key === r.key)) && (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">
+            This view also filters on a column you do not have here, so it can show more rows than its
+            name says.
+          </p>
+        )}
+        {(named.problem ?? look.problem) && (
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+            {named.problem ?? look.problem}
+          </p>
+        )}
+
+        {(remote?.problem || exportNote) && (
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+            {remote?.problem ?? exportNote}
+            {remote?.problem && (
+              <button type="button" onClick={remote.retry} className="ml-2 underline">
+                Try again
+              </button>
+            )}
+          </p>
+        )}
+
+        {/* Board, gallery and list draw the same rows, after search, filter and sort. */}
+        {!isTable &&
+          (rows.length === 0 ? (
+            nothing
+          ) : layout === "board" && boardColumn ? (
+            <BoardView {...cardProps} groupCol={boardColumn} hideEmpty={view.hideEmpty} />
+          ) : layout === "list" ? (
+            <ListView {...cardProps} />
+          ) : catalogue ? (
+            <CatalogueGrid
+              // a new filter replays the entrance rather than leaving old cards in place
+              key={rows.length}
+              rows={rows}
+              columns={columns}
+              def={catalogue}
+              titleKey={titleKey}
+              rowId={rowId}
+              rowClassName={rowClassName}
+              onRowClick={actions.open}
+              selectedIds={bulkActions ? state.ticked : undefined}
+              onToggle={actions.tick}
+            />
+          ) : (
+            <GalleryView {...cardProps} />
+          ))}
+
+        {isTable && (
+          <div ref={gridRef} style={widthVars}>
             <div
-              ref={footerRef}
-              className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
+              ref={scrollRef}
+              onScroll={() => {
+                // The totals sit below the rows, so their sideways place follows the rows'.
+                if (footerRef.current) footerRef.current.scrollLeft = scrollRef.current!.scrollLeft;
+              }}
+              className={cn(
+                "no-native-scrollbar w-full min-w-0 overflow-auto overscroll-x-contain border border-[var(--border)] text-sm",
+                hasFooter ? "rounded-t-lg border-b-0" : "rounded-lg",
+              )}
+              style={{ maxHeight: BOX_HEIGHT }}
             >
               <div
-                className="group/footer flex bg-[var(--card)] text-xs font-medium"
+                role="table"
+                aria-label={named.active?.name ?? "Rows"}
+                aria-rowcount={(remote ? inAll : rows.length) + 1}
+                aria-colcount={shownColumns.length}
                 style={{ minWidth: "var(--wt)" }}
               >
-                {bulkActions && <div className="shrink-0" style={{ width: TICK_WIDTH }} />}
-                {shownColumns.map((col, index) => (
-                  <div
-                    key={col.key}
-                    data-col={index}
-                    className="shrink-0 border-r border-[var(--border)] px-3 py-2 text-[var(--foreground)] last:border-r-0"
-                    style={{
-                      ...widthStyle(index),
-                      ...(frozen && index === 0 ? { ...FROZEN, background: "var(--card)" } : {}),
-                    }}
-                  >
-                    <FooterCell
-                      column={col}
-                      aggregate={view.totals[col.key] ?? undefined}
-                      value={state.totals[col.key] ?? null}
-                      onChange={(how) => state.setTotal(col.key, how)}
-                    />
-                  </div>
-                ))}
+                <ColumnHeaderRow
+                  selectionHeader={
+                    bulkActions ? (
+                      <div
+                        role="columnheader"
+                        className="flex shrink-0 items-center justify-center border-r border-[var(--border)] px-2"
+                        style={{ width: TICK_WIDTH }}
+                      >
+                        <Checkbox
+                          aria-label="Select all"
+                          checked={allTicked}
+                          onCheckedChange={allTicked === true ? state.clearTicks : state.tickAll}
+                          animateIn={false}
+                        />
+                      </div>
+                    ) : undefined
+                  }
+                  columns={shownColumns}
+                  widths={widths}
+                  sort={view.sort}
+                  toggleSort={state.toggleSort}
+                  rules={view.rules}
+                  onFilterColumn={filterColumn}
+                  toggleColumn={state.toggleColumn}
+                  wrapped={wrapped}
+                  toggleWrap={state.toggleWrap}
+                  onResize={resize}
+                  setColumnOrder={(order) => state.set({ order })}
+                  columnOrder={view.order}
+                  frozen={frozen}
+                  locked={locked}
+                  bodyRef={scrollRef}
+                  groupBy={state.groupBy}
+                  setGroupBy={state.setGroupBy}
+                  looks={look.looks}
+                  titleKey={titleKey}
+                  onLook={look.change}
+                  onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
+                  onChangeType={
+                    editColumn && canChangeType
+                      ? (key, type: ColumnType) =>
+                          // A total over what is now text means nothing.
+                          editColumn(key, (c) => ({
+                            type,
+                            aggregate: type === "number" ? c.aggregate : undefined,
+                          }))
+                      : undefined
+                  }
+                  onSetIcon={editColumn && ((key, icon) => editColumn(key, () => ({ icon })))}
+                  onSetIdPrefix={
+                    editColumn && ((key, idPrefix) => editColumn(key, () => ({ idPrefix })))
+                  }
+                />
+                {loading ? (
+                  Array.from({ length: 5 }, (_, i) => (
+                    <div key={i} role="row" className="flex border-t border-[var(--border)]">
+                      {bulkActions && <div role="cell" style={{ width: TICK_WIDTH }} />}
+                      {shownColumns.map((col, index) => (
+                        <div
+                          key={col.key}
+                          role="cell"
+                          className="shrink-0 border-r border-[var(--border)] px-3 py-3 last:border-r-0"
+                          style={widthStyle(index)}
+                        >
+                          <Skeleton className="h-4 w-3/4" />
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                ) : rows.length > 0 ? (
+                  <TableBody
+                    // A view opens at its top, not where the last one was scrolled to.
+                    key={viewKey}
+                    scroller={scrollRef}
+                    rows={rows}
+                    groups={state.groupColumn ? state.groups : null}
+                    groupLabel={state.groupColumn?.label ?? ""}
+                    collapsed={state.collapsed}
+                    onToggleGroup={state.toggleGroup}
+                    rowId={rowId}
+                    rowClassName={rowClassName}
+                    columns={shownColumns}
+                    shown={windowed}
+                    ticked={canTick ? state.ticked : NO_TICKS}
+                    wrapped={wrapped}
+                    titleKey={titleKey}
+                    frozen={frozen}
+                    actions={actions}
+                    more={remote?.more}
+                    onEnd={
+                      remote && !remote.waiting && !remote.problem ? remote.loadMore : undefined
+                    }
+                  />
+                ) : null}
               </div>
+              {!loading && rows.length === 0 && <div className="sticky left-0">{nothing}</div>}
             </div>
-          )}
-          <ScrollRail targetRef={scrollRef} className="mt-1" />
-        </div>
-      )}
 
-      {!loading && rows.length > 0 && (
-        <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
-          {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
-          {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}
-        </p>
-      )}
-    </div>
+            {/* Totals, below the scroller: inside it, rows would slide underneath and be cut in half. */}
+            {hasFooter && (
+              <div
+                ref={footerRef}
+                className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
+              >
+                <div
+                  className="group/footer flex bg-[var(--card)] text-xs font-medium"
+                  style={{ minWidth: "var(--wt)" }}
+                >
+                  {bulkActions && <div className="shrink-0" style={{ width: TICK_WIDTH }} />}
+                  {shownColumns.map((col, index) => (
+                    <div
+                      key={col.key}
+                      data-col={index}
+                      className="shrink-0 border-r border-[var(--border)] px-3 py-2 text-[var(--foreground)] last:border-r-0"
+                      style={{
+                        ...widthStyle(index),
+                        ...(frozen && index === 0 ? { ...FROZEN, background: "var(--card)" } : {}),
+                      }}
+                    >
+                      <FooterCell
+                        column={col}
+                        aggregate={view.totals[col.key] ?? undefined}
+                        value={state.totals[col.key] ?? null}
+                        onChange={(how) => state.setTotal(col.key, how)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <ScrollRail targetRef={scrollRef} className="mt-1" />
+          </div>
+        )}
+
+        {!loading && rows.length > 0 && (
+          <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
+            {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
+            {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}
+            {remote?.more && (
+              <button
+                type="button"
+                onClick={remote.loadMore}
+                className="ml-2 underline underline-offset-2 transition-colors hover:text-foreground"
+              >
+                Load more
+              </button>
+            )}
+            {remote &&
+              !remote.more &&
+              rows.length < inAll &&
+              ". Search or filter to find the rest."}
+            {remote && summed && rows.length < inAll && " Totals cover the rows loaded so far."}
+          </p>
+        )}
+        {remote && (
+          <p role="status" className="sr-only">
+            {remote.waiting
+              ? "Loading rows"
+              : exporting
+                ? "Loading every row for the file"
+                : `${inAll.toLocaleString("en")} rows found`}
+          </p>
+        )}
+      </div>
+    </Currency>
   );
 }

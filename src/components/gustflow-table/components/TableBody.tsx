@@ -1,6 +1,14 @@
 "use client";
 
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +24,8 @@ export const TICK_WIDTH = 36;
 export const BOX_HEIGHT = "max(26rem, calc(100dvh - 15rem))";
 /** Rows kept ready above and below the screen, so a quick scroll does not show a gap. */
 const OVERSCAN = 6;
+/** How many rows before the last one the next page is asked for. */
+const NEAR_END = 40;
 /** Below this many columns, leaving the ones off screen out saves less than it costs. */
 const MANY_COLUMNS = 10;
 /** The screen assumed before the browser has measured, so the server already draws the first rows. */
@@ -208,6 +218,8 @@ export function TableBody({
   titleKey,
   frozen,
   actions,
+  more = false,
+  onEnd,
 }: {
   scroller: React.RefObject<HTMLDivElement | null>;
   rows: Row[];
@@ -224,6 +236,10 @@ export function TableBody({
   titleKey?: string;
   frozen: boolean;
   actions: RowActions;
+  /** There are more rows on the server, so a group's count is only of the rows here. */
+  more?: boolean;
+  /** Asks for more rows, when the last ones are nearly on screen. */
+  onEnd?: () => void;
 }) {
   const { items, headings } = useItems(rows, groups, collapsed, rowId);
   /** The heading of the group being scrolled through: it stays under the column names. */
@@ -244,12 +260,25 @@ export function TableBody({
     },
   });
 
+  const drawn = virtual.getVirtualItems();
+  // With a group closed the end is always near, and every row would be fetched to fill the screen.
+  const nearEnd =
+    more && collapsed.size === 0 && (drawn.at(-1)?.index ?? 0) >= items.length - NEAR_END;
+  const askMore = useRef(onEnd);
+  useEffect(() => {
+    askMore.current = onEnd;
+  });
+  const canAsk = !!onEnd;
+  useEffect(() => {
+    if (nearEnd && canAsk) askMore.current?.();
+  }, [nearEnd, canAsk, items.length]);
+
   return (
     <div
       role="rowgroup"
       style={{ height: virtual.getTotalSize(), width: "100%", position: "relative" }}
     >
-      {virtual.getVirtualItems().map((v) => {
+      {drawn.map((v) => {
         const item = items[v.index];
         if (!item) return null;
         const place: CSSProperties = {
@@ -290,6 +319,7 @@ export function TableBody({
                   </span>
                   <span className="tabular-nums text-[var(--muted-foreground)]">
                     {group.rows.length.toLocaleString("en")}
+                    {more && "+"}
                   </span>
                 </button>
               </div>

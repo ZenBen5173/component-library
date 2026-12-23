@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ColumnDef, ColumnLook, ColumnLookChange, LookResult } from "./types";
+import type { ColumnDef, ColumnLook, ColumnLookChange, ColumnType, LookResult } from "./types";
 import { applyLooks } from "./looks";
 import { useSteadyCallback } from "./useDataTable";
 import { same } from "./view";
@@ -21,6 +21,7 @@ export function useLooks(
   given: Record<string, ColumnLook> | undefined,
   titleKey?: string,
   send?: (column: string, change: ColumnLookChange) => Promise<LookResult>,
+  sendType?: (column: string, type: ColumnType | null) => Promise<LookResult>,
 ) {
   const [from, setFrom] = useState(given);
   const [looks, setLooks] = useState(given);
@@ -30,20 +31,33 @@ export function useLooks(
     if (!same(from, given)) setLooks(given);
   }
   const shown = useMemo(() => applyLooks(columns, looks, titleKey), [columns, looks, titleKey]);
-  const change = useSteadyCallback(async (key: string, what: ColumnLookChange) => {
-    if (!send) return;
+  /** Shows the new look at once, and the old one again when the server refuses it. */
+  const put = async (key: string, next: ColumnLook, sent: () => Promise<LookResult>) => {
     const before = looks?.[key];
-    const put = (look: ColumnLook | undefined) =>
+    const show = (look: ColumnLook | undefined) =>
       setLooks((now) => {
         const { [key]: _, ...others } = now ?? {};
         return look && Object.keys(look).length ? { ...others, [key]: look } : others;
       });
     setProblem(null);
-    put(changed(before, what));
-    const result = await send(key, what).catch(() => ({ ok: false as const, message: FAILED }));
+    show(next);
+    const result = await sent().catch(() => ({ ok: false as const, message: FAILED }));
     if (result.ok) return;
-    put(before);
+    show(before);
     setProblem(result.message);
+  };
+  const change = useSteadyCallback((key: string, what: ColumnLookChange) =>
+    put(key, changed(looks?.[key], what), () => send!(key, what)),
+  );
+  const changeType = useSteadyCallback((key: string, type: ColumnType | null) => {
+    const { type: _, ...others } = looks?.[key] ?? {};
+    return put(key, type ? { ...others, type } : others, () => sendType!(key, type));
   });
-  return { columns: shown, looks: looks ?? {}, change: send ? change : undefined, problem };
+  return {
+    columns: shown,
+    looks: looks ?? {},
+    change: send ? change : undefined,
+    changeType: sendType ? changeType : undefined,
+    problem,
+  };
 }

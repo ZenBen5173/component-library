@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Lock } from "lucide-react";
 import { iconNames } from "lucide-react/dynamic";
 import {
   CHANGEABLE_COLUMN_TYPES,
@@ -134,6 +134,15 @@ function Row({
 
 const Divider = () => <div className="my-1 h-px bg-[var(--border)]" />;
 
+export type GivenType = {
+  /** The types it can change to. */
+  to: ColumnType[];
+  /** Why it cannot change, or null. */
+  fixed: string | null;
+  /** null: the type in the code. */
+  onPick: (key: string, type: ColumnType | null) => void;
+};
+
 export interface PropertyMenuProps {
   column: ColumnDef;
   /** Someone who may not change the table: the menu only says what the column is. */
@@ -151,6 +160,8 @@ export interface PropertyMenuProps {
   look?: ColumnLook;
   isTitle?: boolean;
   onLook?: (key: string, change: ColumnLookChange) => void;
+  /** Only for someone who may give the column another type for everyone (ADR 0071). */
+  givenType?: GivenType;
   /** Absent when the consumer does not own its columns — the two rows that
    *  change a column rather than the view are then left out. */
   onRename?: (key: string, label: string) => void;
@@ -175,6 +186,7 @@ export function PropertyMenu({
   look,
   isTitle,
   onLook,
+  givenType,
   onRename: renameHere,
   onChangeType,
   onSetIcon: setIconHere,
@@ -211,8 +223,10 @@ export function PropertyMenu({
     function handleClick(e: MouseEvent) {
       const target = e.target as Node;
       if (
-        ref.current && !ref.current.contains(target) &&
-        anchorRef.current && !anchorRef.current.contains(target)
+        ref.current &&
+        !ref.current.contains(target) &&
+        anchorRef.current &&
+        !anchorRef.current.contains(target)
       ) {
         commitName();
         commitPrefix();
@@ -336,32 +350,37 @@ export function PropertyMenu({
             </div>
           )}
 
-          {onChangeType ? (
+          {onChangeType || (givenType && !givenType.fixed) ? (
             <Row
               icon="refresh-cw"
               label={`Type: ${columnTypeName(column)}`}
               submenu
               onClick={() => setPane("type")}
             />
-          ) : displays.length > 0 ? (
-            <Row
-              icon="eye"
-              label={`Type: ${columnTypeName(column)}`}
-              submenu
-              onClick={() => setPane("display")}
-            />
-          ) : (
-            <p className="px-2 pb-1 text-xs text-[var(--muted-foreground)]">
+          ) : displays.length > 0 ? null : (
+            <p className="flex items-center gap-1.5 px-2 pb-1 text-xs text-[var(--muted-foreground)]">
+              <Lock aria-hidden className="size-3 shrink-0" />
               Type: {columnTypeName(column)}
             </p>
           )}
+          {givenType?.fixed && (
+            <p className="px-2 pb-1 text-xs text-[var(--muted-foreground)]">{givenType.fixed}</p>
+          )}
+          {displays.length > 0 && (givenType || !onChangeType) && (
+            <Row
+              icon="eye"
+              label={givenType && !givenType.fixed ? "Show as" : `Type: ${columnTypeName(column)}`}
+              submenu
+              onClick={() => setPane("display")}
+            />
+          )}
 
           {/* A table that owns its columns changes their type above, and how a value is drawn here. */}
-          {onChangeType && displays.length > 0 && (
+          {onChangeType && !givenType && displays.length > 0 && (
             <Row icon="eye" label="Show as" submenu onClick={() => setPane("display")} />
           )}
 
-          {onLook && look && Object.keys(look).length > 0 && (
+          {onLook && look && (look.label ?? look.icon ?? look.display) && (
             <Row
               icon="undo-2"
               label="Use the original"
@@ -391,9 +410,7 @@ export function PropertyMenu({
           {isSortable && (
             <Row
               icon="arrow-down-up"
-              label={
-                entry ? `Sort — ${entry.dir === "asc" ? "A → Z" : "Z → A"}` : "Sort"
-              }
+              label={entry ? `Sort — ${entry.dir === "asc" ? "A → Z" : "Z → A"}` : "Sort"}
               submenu
               onClick={() => setPane("sort")}
             />
@@ -436,7 +453,17 @@ export function PropertyMenu({
           <Row icon="chevron-left" label="Back" onClick={() => setPane("root")} />
           <Divider />
           <div className="max-h-[320px] overflow-y-auto">
-            {CHANGEABLE_COLUMN_TYPES.map((type) => {
+            {givenType && column.from && (
+              <Row
+                icon="undo-2"
+                label={`Use the original: ${TYPE_META[column.from.type]!.label}`}
+                onClick={() => {
+                  givenType.onPick(column.key, null);
+                  onClose();
+                }}
+              />
+            )}
+            {(givenType?.to ?? CHANGEABLE_COLUMN_TYPES).map((type) => {
               const meta = TYPE_META[type]!;
               const current = column.type === type;
               return (
@@ -444,7 +471,8 @@ export function PropertyMenu({
                   key={type}
                   type="button"
                   onClick={() => {
-                    onChangeType?.(column.key, type);
+                    if (!givenType) onChangeType?.(column.key, type);
+                    else if (!current) givenType.onPick(column.key, type);
                     onClose();
                   }}
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-[var(--foreground)] transition-colors hover:bg-accent/60"
@@ -590,7 +618,6 @@ export function PropertyMenu({
           )}
         </div>
       )}
-
     </div>,
     document.body,
   );

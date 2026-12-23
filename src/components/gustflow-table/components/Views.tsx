@@ -247,9 +247,22 @@ export function GalleryView({
               className={cn(
                 "group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-[translate,border-color,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:border-foreground/20 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,.45)]",
                 def?.alert?.(r) ? "border-red-500/60" : "border-border",
-                onOpen && "cursor-pointer",
+                onOpen &&
+                  "cursor-pointer has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring",
               )}
             >
+              {/* The whole card opens with a click; this is the same for a keyboard or screen reader. */}
+              {onOpen && (
+                <button
+                  type="button"
+                  className="sr-only"
+                  aria-label={`Open ${title || "Untitled"}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen(r);
+                  }}
+                />
+              )}
               <span
                 aria-hidden
                 className="pointer-events-none absolute inset-0 z-10 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"

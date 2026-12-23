@@ -87,8 +87,9 @@ export function DataTable({
   allow,
   views: savedViews,
   onViewChange,
+  builtInViews,
   columns: givenColumns,
-  data,
+  data: allData,
   onRowClick,
   onEdit,
   titleKey,
@@ -170,9 +171,11 @@ export function DataTable({
 
   // --- Views ---
   const tableId = viewId ?? "table";
-  const named = useViews(tableId, savedViews, onViewChange);
+  const named = useViews(tableId, savedViews, onViewChange, builtInViews);
   const viewKey = named.active?.key ?? FIRST_VIEW;
   const config = named.active?.config;
+  const builtIn = builtInViews?.find((v) => v.key === viewKey);
+  const data = builtIn?.data ?? allData;
   const rulesText = JSON.stringify(defaultRules);
   const own = useMemo(
     () => ownView(columns, { rules: defaultRules }),
@@ -547,7 +550,7 @@ export function DataTable({
             clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
             openPanel={openPanel}
             onReset={state.changed ? state.reset : undefined}
-            onSave={state.changed && canChangeViews ? saveForEveryone : undefined}
+            onSave={state.changed && canChangeViews && !builtIn ? saveForEveryone : undefined}
             saving={named.busy}
           />
         )}

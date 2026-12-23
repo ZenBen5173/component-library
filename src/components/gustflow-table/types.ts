@@ -357,6 +357,25 @@ export type SavedView = {
   config: TableView | null;
 };
 
+/** The start of every built-in view's key, so it never clashes with an id the database gave. */
+export const BUILT_IN = "code-";
+export const isBuiltIn = (key: string) => key.startsWith(BUILT_IN);
+
+/**
+ * A view the screen's own code defines, such as "For you" on Tasks, for rows only the server can pick
+ * out. It sits right after the first view and opens, links and remembers like any view, but it
+ * cannot be renamed, moved, copied, deleted or saved for everyone.
+ */
+export type BuiltInView = {
+  /** Starts with BUILT_IN. */
+  key: `${typeof BUILT_IN}${string}`;
+  name: string;
+  /** Its rows, in place of the table's own data. */
+  data: Record<string, unknown>[];
+  /** How it opens; null or left out: as the table's own screen sets it up. */
+  config?: TableView | null;
+};
+
 /** A change to a table's views, for everyone. The server checks the permission and shape of each. */
 export type ViewChange =
   | { do: "add"; name: string; config: TableView }
@@ -409,6 +428,8 @@ export interface DataTableProps {
   views?: SavedView[];
   /** Only with editView: adds, saves, deletes or reorders views for everyone. */
   onViewChange?: (change: ViewChange) => Promise<ViewChangeResult>;
+  /** Views the screen defines in code, shown right after the first view. Never sent to onViewChange. */
+  builtInViews?: BuiltInView[];
   columns: ColumnDef[];
   data: Record<string, unknown>[];
   onRowClick?: ((row: Record<string, unknown>) => void) | null;

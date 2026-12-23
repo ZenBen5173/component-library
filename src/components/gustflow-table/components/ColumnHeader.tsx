@@ -429,44 +429,49 @@ function SortableColumnHeader({
       aria-sort={sorted ? (sorted.dir === "asc" ? "ascending" : "descending") : undefined}
     >
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            if (col.type === "actions") return;
-            if (columnConfigOpen === col.key) closeColumnConfig();
-            else openColumnConfig(col.key);
-          }}
-          className={cn(
-            "inline-flex min-h-6 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
-            "text-[var(--muted-foreground)]",
-            col.type !== "actions" && "cursor-pointer hover:text-[var(--foreground)]",
-            hasFilter && "text-primary",
-          )}
-        >
-          {/* The property's icon, the way Notion labels its columns — the
-              fastest way to see that "Updated" is a date and not text. */}
-          <span
-            aria-hidden
-            title={`Type: ${columnTypeName(col)}`}
-            data-icon={columnIconName(col)}
-            className="inline-flex"
-          >
-            <AnimatedLucide
-              ref={iconRef}
-              name={columnIconName(col) as never}
-              size={14}
-              trigger="manual"
-              className="opacity-70"
-            />
+        {/* A column of buttons has nothing to sort, filter or change, so its heading is only text. */}
+        {col.type === "actions" ? (
+          <span className="inline-flex min-h-6 items-center text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--muted-foreground)]">
+            {col.label || <span className="sr-only">Actions</span>}
           </span>
-          {col.label}
-          {filterCount > 1 && (
-            <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">
-              {filterCount}
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (columnConfigOpen === col.key) closeColumnConfig();
+              else openColumnConfig(col.key);
+            }}
+            className={cn(
+              "inline-flex min-h-6 items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap transition-colors",
+              "cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]",
+              hasFilter && "text-primary",
+            )}
+          >
+            {/* The property's icon, the way Notion labels its columns — the
+                fastest way to see that "Updated" is a date and not text. */}
+            <span
+              aria-hidden
+              title={`Type: ${columnTypeName(col)}`}
+              data-icon={columnIconName(col)}
+              className="inline-flex"
+            >
+              <AnimatedLucide
+                ref={iconRef}
+                name={columnIconName(col) as never}
+                size={14}
+                trigger="manual"
+                className="opacity-70"
+              />
             </span>
-          )}
-          {isSortable && <SortIcon column={col} sort={sort} />}
-        </button>
+            {col.label}
+            {filterCount > 1 && (
+              <span className="text-[10px] bg-primary text-primary-foreground rounded-full px-1 min-w-[16px] text-center leading-4">
+                {filterCount}
+              </span>
+            )}
+            {isSortable && <SortIcon column={col} sort={sort} />}
+          </button>
+        )}
       </div>
 
       {/* Resize handle — drag to resize, double-click to fit-to-content */}

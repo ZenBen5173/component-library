@@ -424,6 +424,16 @@
   --gold: var(--gold-text-2);
   /* Flat gold for small controls: badges, switches, ticks and bars. Over 3:1 on the page and card. */
   --gold-solid: #a68344;
+  /* The parts of a divided chart, always in this order. Neighbours stay apart for color-blind people
+     and all pass 3:1 on the card, or have their name and number beside them. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
 
   --brand: var(--gold);
   --chart-1: var(--gold);
@@ -468,6 +478,14 @@
   --gold-text-3: var(--gold-3);
   --gold-text-4: var(--gold-4);
   --gold-solid: var(--gold-2);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
 
   --warning: var(--color-orange-400);
   --warning-foreground: var(--color-orange-300);

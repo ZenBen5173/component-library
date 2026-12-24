@@ -54,7 +54,9 @@ interface ToolbarProps {
   hasSort?: boolean;
   hasFilters?: boolean;
   /** the page's own parts of the view settings menu (layout, its group-by, card fields). */
-  view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
+  view?: Pick<ViewSettingsProps, "layout" | "group" | "card" | "pickers">;
+  /** false: this layout draws no columns, so there are none to show or hide. */
+  hasColumns?: boolean;
   groupBy?: string | null;
   setGroupBy?: (key: string | null) => void;
   /** Section J7 — bulk-action selection summary + delete button. */
@@ -87,6 +89,7 @@ export function Toolbar({
   onClearSelection,
   onBulkDelete,
   view,
+  hasColumns = true,
   groupBy,
   setGroupBy,
 }: ToolbarProps) {
@@ -255,7 +258,7 @@ export function Toolbar({
         <ViewSettings
           layout={view?.layout}
           properties={
-            allColumns && hiddenColumns && toggleColumn && !view?.card
+            allColumns && hiddenColumns && toggleColumn && hasColumns && !view?.card
               ? {
                   items: orderCols(allColumns, columnOrder)
                     .filter((c) => c.type !== "actions")
@@ -266,7 +269,7 @@ export function Toolbar({
           }
           group={
             view?.group ??
-            (!view?.card && setGroupBy && allColumns
+            (!view?.card && hasColumns && setGroupBy && allColumns
               ? {
                   value: groupBy ?? null,
                   options: allColumns
@@ -281,6 +284,7 @@ export function Toolbar({
               : undefined)
           }
           card={view?.card}
+          pickers={view?.pickers}
           exports={
             onExport
               ? [

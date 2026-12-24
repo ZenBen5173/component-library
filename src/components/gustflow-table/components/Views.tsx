@@ -11,11 +11,11 @@
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { motion } from "motion/react";
-import { ImageOff } from "lucide-react";
+import { ChevronDown, ChevronRight, ImageOff } from "lucide-react";
 import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "../types";
-import { groupRows, NO_VALUE, type Row } from "../rows";
+import { groupRows, NO_VALUE, type Row, type RowGroup } from "../rows";
 import { BOX_HEIGHT, FIRST_SCREEN } from "./TableBody";
 import { CellRenderer } from "./CellRenderer";
 
@@ -58,11 +58,17 @@ function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
 }
 
 /* ---------- Board ---------- */
+/** Rows across a board drawn at first: each holds a cell for every lane. */
+const ACROSS = 20;
+
 export function BoardView({
   rows,
   columns,
   titleCol,
   groupCol,
+  subCol,
+  collapsed,
+  onToggleGroup,
   shown,
   def,
   rowId,
@@ -73,6 +79,10 @@ export function BoardView({
   columns: ColumnDef[];
   titleCol?: ColumnDef;
   groupCol: ColumnDef;
+  /** Rows across the board, one for each value of this column. */
+  subCol?: ColumnDef;
+  collapsed: ReadonlySet<string>;
+  onToggleGroup: (key: string) => void;
   shown: Set<string>;
   def?: CardDef;
   rowId: (r: Row) => string;
@@ -80,6 +90,7 @@ export function BoardView({
   hideEmpty: boolean;
 }) {
   const [more, setMore] = useState<Record<string, number>>({});
+  const [across, setAcross] = useState(ACROSS);
   // the property's own options give the lanes and their order (empty ones too, like Notion); otherwise biggest first
   const lanes = useMemo(() => {
     const all = groupRows(rows, groupCol, true);
@@ -88,77 +99,154 @@ export function BoardView({
     return all.sort((a, b) => size(b) - size(a));
   }, [rows, groupCol]);
   const show = lanes.filter((l) => !hideEmpty || l.rows.length);
+  const bands = useMemo(
+    () =>
+      subCol
+        ? groupRows(rows, subCol).map((g) => ({
+            ...g,
+            key: `across:${g.value}`,
+            cells: new Map(groupRows(g.rows, groupCol).map((c) => [c.value, c.rows])),
+          }))
+        : null,
+    [rows, groupCol, subCol],
+  );
   const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
-  return (
-    <div
-      className="grid gap-3 overflow-x-auto pb-2"
-      style={{ gridTemplateColumns: `repeat(${show.length}, minmax(260px, 1fr))` }}
-    >
-      {show.map((lane) => {
-        const { value, label, rows: list } = lane;
-        const st = def?.lane?.(groupCol.key, label) ?? GREY;
-        const max = more[value] ?? 20;
-        return (
-          <section
-            key={value}
-            aria-label={label}
-            className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", st.tint)}
+  const grid = {
+    gridTemplateColumns: `repeat(${show.length}, minmax(260px, 1fr))`,
+  };
+  const look = (label: string) => def?.lane?.(groupCol.key, label) ?? GREY;
+  const heading = (lane: RowGroup) => {
+    const st = look(lane.label);
+    return (
+      <span className="flex items-center gap-2.5 px-1 py-1">
+        <span
+          className={cn(
+            "inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-sm font-medium",
+            st.pill,
+            st.strong && "font-semibold",
+          )}
+        >
+          <span className={cn("size-2 shrink-0 rounded-full", st.dot)} />
+          {lane.label}
+        </span>
+        <span className="text-sm text-muted-foreground tabular-nums">{lane.rows.length}</span>
+      </span>
+    );
+  };
+  const cards = (list: Row[], key: string, step: number) => {
+    const max = more[key] ?? step;
+    return (
+      <>
+        {list.slice(0, max).map((r, i) => (
+          <motion.button
+            key={rowId(r) || i}
+            type="button"
+            onClick={() => onOpen?.(r)}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...tween("base"), delay: Math.min(i, 8) * 0.03 }}
+            className={cn(
+              "flex w-full min-w-0 flex-col gap-2 rounded-md border bg-card px-3 py-3 text-left shadow-[0_1px_2px_rgba(0,0,0,.05)] outline-none transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:shadow-[0_4px_14px_rgba(0,0,0,.08)] focus-visible:ring-2 focus-visible:ring-ring",
+              def?.alert?.(r) ? "border-red-500/60" : "border-border hover:border-input",
+            )}
           >
-            <span className="flex items-center gap-2.5 px-1 py-1">
-              <span
-                className={cn(
-                  "inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-sm font-medium",
-                  st.pill,
-                  st.strong && "font-semibold",
-                )}
-              >
-                <span className={cn("size-2 shrink-0 rounded-full", st.dot)} />
-                {label}
-              </span>
-              <span className="text-sm text-muted-foreground tabular-nums">{list.length}</span>
-            </span>
-            {list.slice(0, max).map((r, i) => (
-              <motion.button
-                key={rowId(r) || i}
-                type="button"
-                onClick={() => onOpen?.(r)}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ ...tween("base"), delay: Math.min(i, 8) * 0.03 }}
-                className={cn(
-                  "flex w-full min-w-0 flex-col gap-2 rounded-md border bg-card px-3 py-3 text-left shadow-[0_1px_2px_rgba(0,0,0,.05)] outline-none transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:shadow-[0_4px_14px_rgba(0,0,0,.08)] focus-visible:ring-2 focus-visible:ring-ring",
-                  def?.alert?.(r) ? "border-red-500/60" : "border-border hover:border-input",
-                )}
-              >
-                {def?.render ? (
-                  def.render(r, shown)
-                ) : (
-                  <>
-                    <span className="line-clamp-2 text-sm font-medium">
-                      {String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled"}
-                    </span>
-                    {def?.subtitle ? (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {def.subtitle(r)}
-                      </span>
-                    ) : null}
-                    <Fields cols={fieldCols} row={r} />
-                  </>
-                )}
-              </motion.button>
-            ))}
-            {list.length > max ? (
+            {def?.render ? (
+              def.render(r, shown)
+            ) : (
+              <>
+                <span className="line-clamp-2 text-sm font-medium">
+                  {String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled"}
+                </span>
+                {def?.subtitle ? (
+                  <span className="truncate text-xs text-muted-foreground">{def.subtitle(r)}</span>
+                ) : null}
+                <Fields cols={fieldCols} row={r} />
+              </>
+            )}
+          </motion.button>
+        ))}
+        {list.length > max ? (
+          <button
+            type="button"
+            onClick={() => setMore({ ...more, [key]: max + 20 })}
+            className="rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          >
+            Show {Math.min(20, list.length - max)} more of {list.length - max}
+          </button>
+        ) : null}
+      </>
+    );
+  };
+  if (!bands)
+    return (
+      <div className="grid gap-3 overflow-x-auto pb-2" style={grid}>
+        {show.map((lane) => (
+          <section
+            key={lane.value}
+            aria-label={lane.label}
+            className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", look(lane.label).tint)}
+          >
+            {heading(lane)}
+            {cards(lane.rows, lane.value, 20)}
+          </section>
+        ))}
+      </div>
+    );
+  return (
+    <div className="overflow-x-auto pb-2">
+      {/* As wide as its lanes, so every band's lanes stand under the same names. */}
+      <div className="space-y-1" style={{ minWidth: show.length * 272 }}>
+        <div className="grid gap-3" style={grid}>
+          {show.map((lane) => (
+            <div key={lane.value} className="px-2">
+              {heading(lane)}
+            </div>
+          ))}
+        </div>
+        {bands.slice(0, across).map((band) => {
+          const closed = collapsed.has(band.key);
+          const Icon = closed ? ChevronRight : ChevronDown;
+          return (
+            <section key={band.key} aria-label={band.label} className="border-t border-border pt-1">
               <button
                 type="button"
-                onClick={() => setMore({ ...more, [value]: max + 20 })}
-                className="rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                aria-expanded={!closed}
+                onClick={() => onToggleGroup(band.key)}
+                className="sticky left-0 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                Show {Math.min(20, list.length - max)} more of {list.length - max}
+                <Icon className="size-3.5" />
+                <span className="font-semibold">{band.label}</span>
+                <span className="text-muted-foreground tabular-nums">{band.rows.length}</span>
               </button>
-            ) : null}
-          </section>
-        );
-      })}
+              {!closed && (
+                <div className="grid gap-3 pb-2" style={grid}>
+                  {show.map((lane) => {
+                    const list = band.cells.get(lane.value) ?? [];
+                    return (
+                      <div
+                        key={lane.value}
+                        role="group"
+                        aria-label={`${band.label}, ${lane.label}`}
+                        className={cn(
+                          "flex min-h-12 min-w-0 flex-col gap-2 rounded-lg p-2",
+                          look(lane.label).tint,
+                        )}
+                      >
+                        {cards(list, `${band.key} ${lane.value}`, 5)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <ShowMore
+        left={bands.length - across}
+        step={ACROSS}
+        onMore={() => setAcross(across + ACROSS)}
+      />
     </div>
   );
 }

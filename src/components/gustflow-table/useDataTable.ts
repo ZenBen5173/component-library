@@ -64,6 +64,7 @@ export function useDataTable({
   pageGroup,
   source,
   asks,
+  groupOf,
 }: {
   columns: ColumnDef[];
   data: Row[];
@@ -80,13 +81,15 @@ export function useDataTable({
   source?: TableSource;
   /** What the layout needs from the server besides the view's own question. */
   asks?: (view: TableView) => Pick<TableQuestion, "also" | "only"> & Partial<TableQuestion>;
+  /** The column a layout groups by while the view names none. */
+  groupOf?: (view: TableView) => string | null;
 }) {
   const [own, setOwn] = useOwn(draftId, scope);
   const view = useMemo<TableView>(() => {
     const shown = { ...base, ...own.draft };
     return { ...shown, order: fullOrder(shown.order, columns) };
   }, [base, own.draft, columns]);
-  const groupBy = pageGroup !== undefined ? pageGroup : view.groupBy;
+  const groupBy = pageGroup !== undefined ? pageGroup : (view.groupBy ?? groupOf?.(view) ?? null);
   const subGroup = groupBy && view.subGroup !== groupBy ? view.subGroup : null;
   // Someone else may have saved the same change meanwhile, so the draft is compared again here.
   const changed = Object.keys(change(base, own.draft, {})).length > 0;

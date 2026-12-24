@@ -33,6 +33,13 @@ export type CardDef = {
   lane?: (key: string, value: string) => LaneStyle | undefined;
   /** a card that needs a person's eye (red border) */
   alert?: (row: Row) => boolean;
+  /**
+   * The columns written on a timeline's bar, in order. Left out: the title and the first number. One
+   * that the person does not have, or that the view hides, is not written.
+   */
+  bar?: (string | { key: string; text: (value: unknown) => string })[];
+  /** The dates a timeline runs between until somebody chooses. Left out: from created to the first other date. */
+  time?: { start: string; end?: string };
 };
 
 const GREY: LaneStyle = {
@@ -41,7 +48,7 @@ const GREY: LaneStyle = {
   tint: "bg-muted/40",
 };
 
-function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
+export function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
   if (!cols.length) return null;
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs">

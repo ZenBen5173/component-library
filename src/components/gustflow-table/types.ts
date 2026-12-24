@@ -400,11 +400,11 @@ export type TableView = {
   wrap: string[];
   /** The sum, average and so on under a column; null: none, also where the column declares one. */
   totals: Record<string, ColumnAggregate | null>;
-  /** The date that places a row on a calendar or starts its bar on a timeline; null: the first date. */
+  /** The date that places a row on a calendar or starts its bar on a timeline; null: the table's own choice. */
   dateBy: string | null;
-  /** The date that ends a row's bar on a timeline; null: one day. */
+  /** The date that ends a row's bar on a timeline; null: one day, or the table's own choice when `dateBy` is null too. */
   dateEnd: string | null;
-  /** null: a month. */
+  /** null: a month; on a timeline, the one that shows most rows. */
   scale: Scale | null;
   chart: ChartView | null;
 };

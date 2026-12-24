@@ -4,9 +4,9 @@
  * The rows on a calendar, each on the day of one date column (ADR 0073). A wide screen shows the
  * names in the days; a phone shows how many, and the chosen day's rows below.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { calendarOf, dayIn, daysOf, nameDay } from "../dates";
+import { calendarOf, dayOf, daysOf, nameDay } from "../dates";
 import type { Row } from "../rows";
 import type { ColumnDef, Scale } from "../types";
 import { PeriodBar } from "./periods";
@@ -30,6 +30,7 @@ export function CalendarView({
   scale: chosen,
   onMove,
   onScale,
+  onShown,
   note,
 }: {
   rows: Row[];
@@ -45,6 +46,8 @@ export function CalendarView({
   scale: Scale;
   onMove: (day: string) => void;
   onScale: (scale: Scale) => void;
+  /** Told how many rows are in the time on screen. */
+  onShown: (rows: number) => void;
   /** Said below, about rows that are not here. */
   note?: string;
 }) {
@@ -53,14 +56,16 @@ export function CalendarView({
   const byDay = useMemo(() => {
     const days = new Map<string, Row[]>();
     for (const row of rows) {
-      const at = dayIn(row[dateCol.key]) ?? "none";
+      const at = dayOf(row, dateCol) ?? "none";
       const known = days.get(at);
       if (known) known.push(row);
       else days.set(at, [row]);
     }
     return days;
-  }, [rows, dateCol.key]);
+  }, [rows, dateCol]);
   const days = daysOf(calendarOf(day, scale));
+  const here = days.reduce((n, d) => n + (byDay.get(d)?.length ?? 0), 0);
+  useEffect(() => onShown(here), [onShown, here]);
   const month = day.slice(0, 7);
   const none = byDay.get("none");
   // A day that is no longer on screen is no longer chosen.

@@ -11,6 +11,8 @@ import type { Row } from "./rows";
 
 /** Long enough that a word being typed is asked about once, short enough to feel immediate. */
 const TYPING_PAUSE = 250;
+/** Two moves in time closer together than this are one going on. */
+const HURRY = 600;
 const FAILED = "The list could not be loaded. Check your connection and try again.";
 
 /** The question without lines still being filled in, so opening an empty filter asks nothing. */
@@ -43,7 +45,7 @@ export const keyOf = (q: TableQuestion): string => {
     groupBy,
     ...(types.length ? [types] : []),
     ...(subGroup || also || only
-      ? [{ subGroup, also: also?.map((r) => [r.key, r.op, r.value]), only }]
+      ? [{ subGroup, also: also?.map((r) => [r.key, r.op, r.value, r.group?.id]), only }]
       : []),
   ]);
 };
@@ -115,11 +117,18 @@ export function useSource(
 
   const { search } = question;
   const lastSearch = useRef(search);
+  // Somebody who clicks on through the months asks only for the one they stop at: each question counts
+  // against their read limit (ADR 0072). A single click is answered at once.
+  const time = question.also?.map((r) => r.value).join(" ");
+  const moved = useRef({ time, at: 0 });
   useEffect(() => {
     if (!waiting || !source) return;
     let dropped = false;
     const typing = lastSearch.current !== search;
     lastSearch.current = search;
+    const moving = moved.current.time !== undefined && moved.current.time !== time;
+    const hurried = moving && Date.now() - moved.current.at < HURRY;
+    moved.current = { time, at: moving ? Date.now() : moved.current.at };
     const ask = async () => {
       let rows: Row[] = [];
       let sent = 0;
@@ -137,7 +146,7 @@ export function useSource(
       setFailed(null);
       setGot({ source, key, rows, sent, total, more });
     };
-    const timer = setTimeout(() => void ask(), typing ? TYPING_PAUSE : 0);
+    const timer = setTimeout(() => void ask(), typing || hurried ? TYPING_PAUSE : 0);
     return () => {
       dropped = true;
       clearTimeout(timer);

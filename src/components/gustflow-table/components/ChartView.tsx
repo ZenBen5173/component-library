@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { ChartTip } from "@/components/ui/chart-tip";
+import { Donut, type DonutPart } from "@/components/ui/donut";
 import { cn } from "@/lib/utils";
 import { axisOf, chartOf, measureName, OTHER, rulesFor, type ChartData, type Mark } from "../chart";
 import { NUMBER, type Row } from "../rows";
@@ -359,75 +360,14 @@ function Sideways({ data, over, onOver, onPick }: Drawn) {
   );
 }
 
-/** Parts of one whole, with their names and shares beside it. */
-function Donut({ data, over, onOver, onPick, title }: Drawn) {
-  const total = data.marks.reduce((s, m) => s + (m.amount ?? 0), 0);
-  const R = 84;
-  const round = 2 * Math.PI * R;
-  const color = (m: Mark, i: number) =>
-    m.value === OTHER ? "var(--muted-foreground)" : `var(--series-${i + 1})`;
-  let before = 0;
-  return (
-    <div
-      className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 py-2"
-      onPointerLeave={() => onOver(null)}
-    >
-      <svg role="img" aria-label={title} viewBox="-110 -110 220 220" className="size-56 shrink-0">
-        {total === 0 && <circle r={R} fill="none" stroke="var(--border)" strokeWidth={28} />}
-        {data.marks.map((m, i) => {
-          const part = ((m.amount ?? 0) / (total || 1)) * round;
-          const start = before;
-          before += part;
-          // Two pixels of the card between slices, unless there is only one.
-          const gap = part >= round ? 0 : Math.min(2, part / 2);
-          return part ? (
-            <circle
-              key={m.value}
-              data-mark={i}
-              r={R}
-              fill="none"
-              stroke={color(m, i)}
-              strokeWidth={over === i ? 34 : 28}
-              strokeDasharray={`${part - gap} ${round - part + gap}`}
-              strokeDashoffset={-start}
-              transform="rotate(-90)"
-              className={cn("transition-[stroke-width]", onPick && "cursor-pointer")}
-              onPointerEnter={() => onOver(i)}
-              onClick={() => onPick?.(m)}
-            />
-          ) : null;
-        })}
-        <text textAnchor="middle" y={4} className="fill-foreground text-2xl font-semibold">
-          {SHORT.format(over === null ? total : (data.marks[over]?.amount ?? 0))}
-        </text>
-        <text textAnchor="middle" y={22} className="fill-muted-foreground text-[11px]">
-          {over === null ? "in all" : data.marks[over]?.label.slice(0, 20)}
-        </text>
-      </svg>
-      <ul className="min-w-48 max-w-full space-y-0.5 text-sm">
-        {data.marks.map((m, i) => (
-          <li
-            key={m.value}
-            onPointerEnter={() => onOver(i)}
-            onClick={() => onPick?.(m)}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1",
-              onPick && "cursor-pointer",
-              over === i && "bg-accent/60",
-            )}
-          >
-            <Dot color={color(m, i)} />
-            <span className="max-w-40 truncate">{m.label}</span>
-            <span className="ml-auto pl-4 tabular-nums">{said(m.amount)}</span>
-            <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">
-              {total ? Math.round(((m.amount ?? 0) / total) * 100) : 0}%
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+/** A slice's color goes by its place, as each one has a different value. */
+const partsOf = (data: ChartData): DonutPart[] =>
+  data.marks.map((m, i) => ({
+    key: m.value,
+    label: m.label,
+    value: m.amount ?? 0,
+    color: m.value === OTHER ? "var(--muted-foreground)" : `var(--series-${i + 1})`,
+  }));
 
 /** The same numbers as text. */
 function Numbers({
@@ -599,7 +539,11 @@ export function ChartView({
           </ul>
         )}
         {kind === "donut" ? (
-          <Donut {...drawn} />
+          <Donut
+            title={title}
+            parts={partsOf(data)}
+            onPick={(key) => void pick(data.marks.find((m) => m.value === key)!)}
+          />
         ) : kind === "rows" ? (
           <Sideways {...drawn} />
         ) : (

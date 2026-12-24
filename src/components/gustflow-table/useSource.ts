@@ -26,7 +26,7 @@ export function askedOf(q: TableQuestion): TableQuestion {
     ...(q.as && { as: q.as }),
     // Groups inside groups need groups.
     ...(q.groupBy && q.subGroup && { subGroup: q.subGroup }),
-    ...(q.also && { also: q.also }),
+    ...(q.also?.length && { also: q.also }),
     ...(q.only && { only: q.only }),
   };
 }

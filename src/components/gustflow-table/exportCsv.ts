@@ -40,10 +40,12 @@ function escapeCsv(s: string): string {
 
 /** A leading quote on text that starts like a formula, so a spreadsheet keeps it as text. */
 function formulaGuard(s: string): string {
-  return /^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s)) && !/^\+[\d\s()-]+$/.test(s)
+  return FORMULA_START.test(s) && Number.isNaN(Number(s)) && !/^\+[\d\s()-]+$/.test(s)
     ? "'" + s
     : s;
 }
+/** OWASP's list. A spreadsheet reads the full-width signs the same in some languages. */
+const FORMULA_START = /^[=+\-@\t\r\n＝＋－＠]/;
 
 /**
  * Build the CSV string for the given rows + column list.
@@ -131,7 +133,9 @@ function grid(rows: Record<string, unknown>[], columns: ColumnDef[]): string[][]
   row.push(cell);
   out.push(row);
   // the formula guard is for CSV only; the other formats store text as text
-  return out.map((r) => r.map((c) => (/^'[=+\-@\t\r]/.test(c) ? c.slice(1) : c)));
+  return out.map((r) =>
+    r.map((c) => (c[0] === "'" && FORMULA_START.test(c.slice(1)) ? c.slice(1) : c)),
+  );
 }
 
 function save(blob: Blob, name: string) {
@@ -286,9 +290,15 @@ export function downloadJson(
 
 /** copies the rows as tab-separated text: pastes straight into Excel, Sheets or WhatsApp */
 export async function copyRows(rows: Record<string, unknown>[], columns: ColumnDef[]) {
-  // pasted into Excel or Sheets a cell is read like a CSV cell, so the formula guard stays
+  // pasted into a spreadsheet a cell is read like a CSV cell, so the formula guard stays, and a cell
+  // that starts with a quote (LibreOffice skips spaces before it) is quoted, or they would take the
+  // quote off and read what is behind it
+  const cell = (c: string) => {
+    const s = formulaGuard(c).replace(/[\t\r\n]+/g, " ");
+    return /^\s*"/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
   const text = grid(rows, columns)
-    .map((r) => r.map((c) => formulaGuard(c).replace(/[\t\r\n]+/g, " ")).join("\t"))
+    .map((r) => r.map(cell).join("\t"))
     .join("\n");
   await navigator.clipboard.writeText(text);
 }

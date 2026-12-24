@@ -3,7 +3,6 @@ import {
   addMonths,
   addWeeks,
   addYears,
-  differenceInCalendarDays,
   endOfMonth,
   endOfQuarter,
   endOfWeek,
@@ -25,14 +24,38 @@ import type { Scale, Step } from "./types";
 
 const MONDAY = { weekStartsOn: 1 } as const;
 
-export const dayKey = (d: Date) => format(d, "yyyy-MM-dd");
+const pad = (n: number, wide = 2) => String(n).padStart(wide, "0");
+/** By hand, as a formatter is slow and a list can have thousands. */
+export const dayKey = (d: Date) =>
+  `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const PLAIN = /^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|1\d|2[0-8])$/;
 /** The day a value names, or null. */
 export const dayIn = (value: unknown): string | null => {
+  // Nearly every value: a list can have thousands, and reading a date is slow.
+  if (typeof value === "string") {
+    const day = value.slice(0, 10);
+    if ((value.length === 10 || value[10] === "T") && PLAIN.test(day)) return day;
+  }
   const d = toLocalDate(value);
   // Other years are typing mistakes, and the far ones have no weeks or months to draw.
   return d && d.getFullYear() >= 1000 && d.getFullYear() <= 9999 ? dayKey(d) : null;
 };
+const MOMENT = /^.{10}T(?!00:00:00(\.0+)?(Z|[+-]00:?00)$).{5,20}(Z|[+-]\d\d:?\d\d)$/;
+export type DateColumn = { key: string; type: string };
+/**
+ * The day of a row's date, as the table's own cell says it: a `date` is the day that is written, and
+ * another kind is a moment, such as 2026-12-24T23:30:00Z, on the day it was where this person is.
+ * Midnight in UTC is how some lists write a plain day.
+ */
+export const dayOf = (row: Record<string, unknown>, col: DateColumn): string | null => {
+  const value = row[col.key];
+  const moment = col.type !== "date" && typeof value === "string" && MOMENT.test(value);
+  return dayIn(moment ? new Date(value) : value);
+};
 const dateOf = (day: string) => toLocalDate(day)!;
+/** The day, or the nearest that four digits of a year can write, as days are compared as text. */
+const near = (at: Date) =>
+  at.getFullYear() < 1000 ? "1000-01-01" : at.getFullYear() > 9999 ? "9999-12-31" : dayKey(at);
 
 /** The first and last day of the period that holds this day. */
 export function periodOf(day: string, scale: Scale): { from: string; to: string } {
@@ -43,7 +66,7 @@ export function periodOf(day: string, scale: Scale): { from: string; to: string 
     quarter: () => [startOfQuarter(d), endOfQuarter(d)] as const,
     year: () => [startOfYear(d), endOfYear(d)] as const,
   }[scale]();
-  return { from: dayKey(from), to: dayKey(to) };
+  return { from: near(from), to: near(to) };
 }
 
 /** What a calendar draws: whole weeks, so a month also shows the days around it. */
@@ -52,9 +75,31 @@ export function calendarOf(day: string, scale: Scale): { from: string; to: strin
   return { from: periodOf(from, "week").from, to: periodOf(to, "week").to };
 }
 
-export function daysBetween(from: string, to: string): number {
-  return differenceInCalendarDays(dateOf(to), dateOf(from));
+/**
+ * What a timeline draws around a day: whole weeks or months, with some time before it and more after,
+ * so a bar that crosses the end of a month stays whole.
+ */
+export function windowOf(day: string, scale: Scale): { from: string; to: string } {
+  if (scale === "week") return periodOf(day, "week");
+  const d = dateOf(day);
+  const monday = startOfWeek(d, MONDAY);
+  const [from, to] = {
+    month: () => [addWeeks(monday, -1), addDays(monday, 34)] as const,
+    quarter: () => [addWeeks(monday, -5), addDays(monday, 55)] as const,
+    year: () => [startOfMonth(addMonths(d, -6)), endOfMonth(addMonths(d, 5))] as const,
+  }[scale]();
+  return { from: near(from), to: near(to) };
 }
+
+const dayNumber = (day: string) =>
+  Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) / 86_400_000;
+export const daysBetween = (from: string, to: string) => dayNumber(to) - dayNumber(from);
+
+/** The same days and one on each side: what a server calls a day can be the next one for this person. */
+export const aroundDays = ({ from, to }: { from: string; to: string }) => ({
+  from: near(addDays(dateOf(from), -1)),
+  to: near(addDays(dateOf(to), 1)),
+});
 
 export function daysOf({ from, to }: { from: string; to: string }): string[] {
   const start = dateOf(from);
@@ -64,9 +109,9 @@ export function daysOf({ from, to }: { from: string; to: string }): string[] {
 /** The same place one period on, or back. */
 export function move(day: string, scale: Scale, by: number): string {
   const d = dateOf(day);
-  if (scale === "week") return dayKey(addWeeks(d, by));
-  if (scale === "month") return dayKey(addMonths(d, by));
-  return dayKey(scale === "quarter" ? addMonths(d, by * 3) : addYears(d, by));
+  if (scale === "week") return near(addWeeks(d, by));
+  if (scale === "month") return near(addMonths(d, by));
+  return near(scale === "quarter" ? addMonths(d, by * 3) : addYears(d, by));
 }
 
 export function periodName(day: string, scale: Scale): string {
@@ -80,19 +125,67 @@ export function periodName(day: string, scale: Scale): string {
   return `${format(a, start)} to ${format(b, "d MMM yyyy")}`;
 }
 
+/** "14 Dec 2026 to 24 Jan 2027", with the year once when it is the same. */
+export function windowName({ from, to }: { from: string; to: string }, scale: Scale): string {
+  const how = scale === "year" ? "MMM" : "d MMM";
+  const start = from.slice(0, 4) === to.slice(0, 4) ? how : `${how} yyyy`;
+  return `${nameDay(from, start)} to ${nameDay(to, `${how} yyyy`)}`;
+}
+
 export const nameDay = (day: string, how = "EEEE, d MMMM yyyy") => format(dateOf(day), how);
 
-/** The marks above a timeline: each with its first day and its name. */
-export function ticksOf(day: string, scale: Scale): { day: string; label: string }[] {
-  const period = periodOf(day, scale);
+/** The first day of every column of a timeline: days in a week, months in a year, weeks in the rest. */
+export function columnsOf(period: { from: string; to: string }, scale: Scale): string[] {
   const days = daysOf(period);
-  if (scale === "week") return days.map((d) => ({ day: d, label: nameDay(d, "EEE d") }));
-  if (scale === "year")
-    return days.filter((d) => d.endsWith("-01")).map((d) => ({ day: d, label: nameDay(d, "MMM") }));
-  const mondays = days.filter((d) => dateOf(d).getDay() === 1);
-  // The first days get a name too when there is room for it before the first Monday.
-  if (daysBetween(period.from, mondays[0]!) > 3) mondays.unshift(period.from);
-  return mondays.map((d) => ({ day: d, label: nameDay(d, "d MMM") }));
+  if (scale === "week") return days;
+  if (scale === "year") return days.filter((d) => d.endsWith("-01"));
+  return days.filter((d) => dateOf(d).getDay() === 1);
+}
+
+export type Heading = {
+  day: string;
+  /** On one line: "21 – 27 Dec". */
+  whole: string;
+  /** The same on two lines, for a narrow column. */
+  top: string;
+  under: string;
+};
+
+/**
+ * The names of the columns, each with all of its time: "21 – 27 Dec", "28 Dec – 3 Jan". The first says the
+ * year, and so does the first that lies whole in another year. `shows` leaves out names there is no room for.
+ */
+export function headingsOf(
+  columns: string[],
+  last: string,
+  scale: Scale,
+  shows: (i: number) => boolean = () => true,
+): Heading[] {
+  let said = "";
+  return columns.map((day, i) => {
+    const next = columns[i + 1];
+    const end =
+      scale === "week" ? day : next ? format(addDays(dateOf(next), -1), "yyyy-MM-dd") : last;
+    const [a, b] = [nameDay(day, "MMM"), nameDay(end, "MMM")];
+    const [name = '', top = '', second = ''] =
+      scale === 'week'
+        ? [nameDay(day, 'EEE d MMM'), nameDay(day, 'EEE d'), a]
+        : scale === 'year'
+          ? [a, a, '']
+          : a === b
+            ? [`${nameDay(day, 'd')} – ${nameDay(end, 'd')} ${a}`, `${nameDay(day, 'd')} – ${nameDay(end, 'd')}`, a] // prettier-ignore
+            : [`${nameDay(day, 'd MMM')} – ${nameDay(end, 'd MMM')}`, `${nameDay(day, 'd MMM')} –`, nameDay(end, 'd MMM')]; // prettier-ignore
+    const year = day.slice(0, 4);
+    if (!shows(i) || year !== end.slice(0, 4) || year === said)
+      return { day, whole: name, top, under: second };
+    said = year;
+    return {
+      day,
+      whole: `${name} ${year}`,
+      top,
+      under: `${second} ${scale === "year" ? year : `’${year.slice(2)}`}`.trim(),
+    };
+  });
 }
 
 // --- Steps of a chart ---

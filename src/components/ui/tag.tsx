@@ -51,6 +51,19 @@ const TAG_CLASS: Record<TagColor, string> = {
   red: "bg-red-500/15 text-red-700 dark:bg-red-400/20 dark:text-red-200",
 };
 
+/** The same colours, solid, for a dot or a bar. */
+export const TAG_SOLID: Record<TagColor, string> = {
+  gray: "bg-neutral-400",
+  brown: "bg-amber-800",
+  orange: "bg-orange-500",
+  yellow: "bg-yellow-500",
+  green: "bg-green-600",
+  blue: "bg-blue-500",
+  purple: "bg-purple-500",
+  pink: "bg-pink-500",
+  red: "bg-red-500",
+};
+
 /**
  * Words that should always land on the same colour, whatever else is in the
  * column — "failed" being green because of where it fell in a hash would be

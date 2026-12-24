@@ -13,10 +13,13 @@ export function tipPlace(
   box: { width: number; height: number },
   chart: number,
   above = HEADING,
+  /** Where the mark ends. With it, a box that has no room above the mark goes below it. */
+  under?: number,
 ) {
+  const top = mark.y - GAP - box.height;
   return {
     left: Math.max(0, Math.min(mark.x - box.width / 2, chart - box.width)),
-    top: Math.max(-above, mark.y - GAP - box.height),
+    top: under !== undefined && top < -above ? under + GAP : Math.max(-above, top),
   };
 }
 
@@ -26,17 +29,26 @@ export function tipPlace(
  * the middle of the mark and the top of whatever is written above it.
  */
 export function ChartTip({
+  id,
   x,
   y,
   above,
+  under,
+  glide = false,
   className,
   children,
 }: {
+  /** For the `aria-describedby` of a mark that can have the focus. */
+  id?: string;
   /** From the left, in pixels or as a share of the chart, such as "40%". */
   x: number | `${number}%`;
   y: number;
   /** How far above the chart the box may reach. */
   above?: number;
+  /** The bottom of the mark: the box goes there when it has no room above. */
+  under?: number;
+  /** Fades in, and moves along when the next mark is pointed at, where marks stand close together. */
+  glide?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -51,15 +63,28 @@ export function ChartTip({
       { width: el.offsetWidth, height: el.offsetHeight },
       chart.clientWidth,
       above,
+      under,
     );
+    // The first place is where it appears, not somewhere it moves to.
+    const first = glide && !el.style.left;
+    if (first) el.style.transition = "none";
     el.style.left = `${at.left}px`;
     el.style.top = `${at.top}px`;
+    if (first) {
+      void el.offsetWidth;
+      el.style.transition = "";
+    }
   });
   return (
     <div
       ref={ref}
+      id={id}
       data-slot="chart-tip"
-      className={cn("pointer-events-none absolute top-0 left-0 z-10 w-max", className)}
+      className={cn(
+        "pointer-events-none absolute top-0 left-0 z-10 w-max",
+        glide && 'animate-in transition-[left,top,opacity] duration-150 ease-out fade-in-0 zoom-in-[0.98]', // prettier-ignore
+        className,
+      )}
     >
       {children}
     </div>

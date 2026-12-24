@@ -39,7 +39,7 @@ import { ruleFits, targetsOf, whyFixed } from "./convert";
 import { previewType, useConversions, withGivenRows } from "./useConversions";
 import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
 import { DATED, type Row } from "./rows";
-import { calendarOf } from "./dates";
+import { aroundDays, calendarOf, windowOf } from "./dates";
 import { chartAsks, measureName } from "./chart";
 import { CalendarView } from "./components/CalendarView";
 import { ChartView } from "./components/ChartView";
@@ -84,7 +84,7 @@ const DEFAULT_CHART: ChartSettings = {
   y: null,
   split: null,
 };
-/** A calendar draws at most this many rows of a long list by itself; the rest come with a click. */
+/** A calendar or timeline draws at most this many rows of a long list by itself; the rest come with a click. */
 const MOST_IN_CALENDAR = 1000;
 /** A chart of a longer list waits for a click: each drawing counts against the person's read limit. */
 const CHART_BY_ITSELF = 3000;
@@ -281,6 +281,27 @@ export function DataTable({
   /** The chosen column; the first that fits when nobody chose; none when it is not here (any more). */
   const pick = (from: ColumnDef[], key: string | null | undefined) =>
     key ? from.find((c) => c.key === key) : from[0];
+  /** Where a timeline's bars start and end. Nobody chose: the page's own dates, or created to the first other. */
+  const timeOf = (v: TableView): { start?: ColumnDef; end?: ColumnDef } => {
+    const at = (key: string | null | undefined) => dateColumns.find((c) => c.key === key);
+    if (v.dateBy || v.dateEnd) {
+      const start = pick(dateColumns, v.dateBy);
+      const end = at(v.dateEnd);
+      return { start, end: end === start ? undefined : end };
+    }
+    if (cards?.time) {
+      const [start, end] = [at(cards.time.start), at(cards.time.end)];
+      if (start ?? end) return start ? { start, end } : { start: end };
+    }
+    const created = dateColumns.find((c) => c.type === "created_time");
+    return created
+      ? { start: created, end: dateColumns.find((c) => c.type === "date") }
+      : { start: dateColumns[0] };
+  };
+  /** What a timeline is grouped and colored by until somebody chooses: a status, else a choice. */
+  const stageColumn =
+    columns.find((c) => canGroup(c) && c.type === "status") ??
+    columns.find((c) => canGroup(c) && c.type === "select");
   const chartParts = (v: TableView) => {
     const chart = v.chart ?? DEFAULT_CHART;
     return {
@@ -296,9 +317,38 @@ export function DataTable({
       const { chart, x, y, split } = chartParts(v);
       return chartAsks(chart.how, x, y, split);
     }
+    if (layout === "timeline") {
+      const { start, end } = timeOf(v);
+      if (!day || !start) return {};
+      const { from, to } = aroundDays(windowOf(day, v.scale ?? "month"));
+      const after = { op: "on_or_after" as const, value: from };
+      const before = { op: "on_or_before" as const, value: to };
+      if (!end)
+        return {
+          also: [
+            { id: "to", key: start.key, ...before },
+            { id: "from", key: start.key, ...after },
+          ],
+        };
+      // Either date is enough: a row can have one of them, or an end before its start. The start counts
+      // where there is one, so a row that is not drawn is not read either.
+      const starts = { group: { id: "before", op: "or" as const } };
+      const ends = { group: { id: "after", op: "or" as const } };
+      const known = { group: { id: "start", op: "or" as const } };
+      return {
+        also: [
+          { id: "to", key: start.key, ...before, ...starts },
+          { id: "end-to", key: end.key, ...before, ...starts },
+          { id: "from", key: start.key, ...after, ...ends },
+          { id: "end", key: end.key, ...after, ...ends },
+          { id: "start-to", key: start.key, ...before, ...known },
+          { id: "no-start", key: start.key, op: "is_empty" as const, value: "", ...known },
+        ],
+      };
+    }
     const date = pick(dateColumns, v.dateBy);
     if (layout !== "calendar" || !day || !date) return {};
-    const { from, to } = calendarOf(day, v.scale === "week" ? "week" : "month");
+    const { from, to } = aroundDays(calendarOf(day, v.scale === "week" ? "week" : "month"));
     return {
       also: [
         { id: "from", key: date.key, op: "on_or_after" as const, value: from },
@@ -306,6 +356,7 @@ export function DataTable({
       ],
     };
   };
+  const [inTime, setInTime] = useState(0);
   const state = useDataTable({
     columns,
     data,
@@ -316,6 +367,7 @@ export function DataTable({
     pageGroup,
     source,
     asks,
+    groupOf: (v) => (layoutFrom(v.layout) === "timeline" ? (stageColumn?.key ?? null) : null),
   });
   const { view, rows, remote } = state;
   const layout = layoutFrom(view.layout);
@@ -375,8 +427,9 @@ export function DataTable({
     ? view.board
     : firstGroup;
   const boardColumn = columns.find((c) => c.key === boardKey);
-  const dateColumn = pick(dateColumns, view.dateBy);
-  const endColumn = dateColumns.find((c) => c.key === view.dateEnd && c !== dateColumn);
+  const time = timeOf(view);
+  const dateColumn = layout === "timeline" ? time.start : pick(dateColumns, view.dateBy);
+  const endColumn = time.end;
   const { chart, x: chartX, y: chartY, split: chartSplit } = chartParts(view);
   const setChart = (part: Partial<ChartSettings>) => state.set({ chart: { ...chart, ...part } });
   const groupable = columns.filter(canGroup);
@@ -414,7 +467,8 @@ export function DataTable({
               icon: CalendarDays,
               value: dateColumn?.key ?? null,
               options: choices(dateColumns),
-              onChange: (dateBy) => state.set({ dateBy }),
+              onChange: (dateBy) =>
+                state.set({ dateBy, dateEnd: endColumn?.key === dateBy ? null : (endColumn?.key ?? null) }), // prettier-ignore
             },
             {
               key: "end",
@@ -422,7 +476,8 @@ export function DataTable({
               icon: CalendarCheck2,
               value: endColumn?.key ?? null,
               options: choices(dateColumns.filter((c) => c !== dateColumn)),
-              onChange: (dateEnd) => state.set({ dateEnd }),
+              // The start is kept with it, so "One day" stays what somebody chose.
+              onChange: (dateEnd) => state.set({ dateBy: dateColumn?.key ?? null, dateEnd }),
               none: "One day",
             },
             ...(pageGroup === undefined ? subGroupPicker(state.groupBy) : []),
@@ -541,6 +596,7 @@ export function DataTable({
                   value: state.groupBy,
                   options: choices(groupable),
                   onChange: state.setGroupBy,
+                  always: !!stageColumn,
                 }
               : undefined,
         pickers,
@@ -574,7 +630,7 @@ export function DataTable({
     !remote.waiting &&
     (remote.total ?? rows.length) > CHART_BY_ITSELF &&
     chartAsked !== viewKey;
-  // A chart needs every row, and a calendar the whole month: they do not wait for someone to scroll.
+  // A chart needs every row, and a calendar or timeline all of its time: they do not wait for someone to scroll.
   const wants =
     !!remote &&
     remote.more &&
@@ -582,7 +638,8 @@ export function DataTable({
     !remote.problem &&
     !missing &&
     !chartHeld &&
-    (layout === "chart" || (layout === "calendar" && rows.length < MOST_IN_CALENDAR));
+    (layout === "chart" ||
+      ((layout === "calendar" || layout === "timeline") && rows.length < MOST_IN_CALENDAR));
   const loadMore = useSteadyCallback(() => remote?.loadMore());
   useEffect(() => {
     if (wants) loadMore();
@@ -721,8 +778,8 @@ export function DataTable({
   const allTicked: boolean | "indeterminate" =
     tickedRows.length === 0 ? false : tickedRows.length === rows.length ? true : "indeterminate";
 
-  // On a long list a chart or calendar holds only some columns or days: a file would miss the rest.
-  const canDownload = canExport && !(remote && (layout === "chart" || layout === "calendar"));
+  // On a long list these hold only some columns or days: a file would miss the rest.
+  const canDownload = canExport && !(remote && ["chart", "calendar", "timeline"].includes(layout));
   const exportName =
     typeof exportable === "string"
       ? exportable
@@ -881,7 +938,7 @@ export function DataTable({
         {locked && (
           <p className="mb-2 text-xs text-muted-foreground empty:hidden">
             {lockedSummary(columns, view.sort, view.rules, [
-              state.groupBy,
+              layout === "timeline" && pageGroup === undefined ? view.groupBy : state.groupBy,
               state.subColumn?.key ?? null,
             ])}
           </p>
@@ -895,7 +952,9 @@ export function DataTable({
             setRules={(rules) => state.set({ rules })}
             conjunction={view.conjunction}
             setConjunction={(conjunction) => state.set({ conjunction })}
-            groupByColumn={isTable || layout === "timeline" ? state.groupColumn : null}
+            groupByColumn={
+              isTable || (layout === "timeline" && view.groupBy) ? state.groupColumn : null
+            }
             subGroupColumn={state.subColumn}
             clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
             openPanel={openPanel}
@@ -998,19 +1057,20 @@ export function DataTable({
               scale={view.scale ?? "month"}
               onMove={setPlace}
               onScale={(scale) => state.set({ scale })}
+              onShown={setInTime}
               note={remote ? "Rows without a date are not on the calendar." : undefined}
             />
-          ) : rows.length === 0 ? (
-            nothing
-          ) : layout === "timeline" && dateColumn ? (
+          ) : layout === "timeline" && dateColumn && (rows.length > 0 || source) ? (
             <TimelineView
               key={viewKey}
               rows={rows}
+              columns={state.shownColumns}
               titleCol={titleColumn}
               startCol={dateColumn}
               endCol={endColumn}
-              groups={state.groupColumn ? state.groups : null}
-              groupLabels={groupLabels}
+              groupCol={state.groupColumn}
+              subCol={state.subColumn}
+              colorCol={stageColumn}
               collapsed={state.collapsed}
               onToggleGroup={state.toggleGroup}
               def={cards}
@@ -1018,12 +1078,17 @@ export function DataTable({
               onOpen={actions.open}
               day={day!}
               today={today!}
-              scale={view.scale ?? "month"}
+              scale={view.scale ?? (source ? "month" : null)}
               onMove={setPlace}
               onScale={(scale) => state.set({ scale })}
+              onShown={setInTime}
               more={remote?.more}
               onEnd={remote && !remote.waiting && !remote.problem ? remote.loadMore : undefined}
+              waiting={remote?.waiting}
+              failed={!!remote?.problem}
             />
+          ) : rows.length === 0 ? (
+            nothing
           ) : layout === "board" && boardColumn ? (
             <BoardView
               {...cardProps}
@@ -1213,6 +1278,11 @@ export function DataTable({
           <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
             {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
             {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}
+            {/* A list read page by page is asked only for the time on screen. */}
+            {!remote &&
+              (layout === "timeline" || layout === "calendar") &&
+              inTime < rows.length &&
+              `, ${inTime.toLocaleString("en")} in this time`}
             {remote?.more && (
               <button
                 type="button"

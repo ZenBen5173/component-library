@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { ChartTip } from "@/components/ui/chart-tip";
 import { cn } from "@/lib/utils";
 import { axisOf, chartOf, measureName, OTHER, rulesFor, type ChartData, type Mark } from "../chart";
 import { NUMBER, type Row } from "../rows";
@@ -16,10 +17,7 @@ import { ListView, type CardDef } from "./Views";
 const HEIGHT = 320;
 const TOP = 22;
 const BOTTOM = 30;
-const SHORT = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+const SHORT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const said = (n: number | null) => (n === null ? "No value" : NUMBER.format(n));
 const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"}`;
 
@@ -82,6 +80,13 @@ function Upright({ data, whole, over, onOver, onPick, title, line }: Drawn & { l
   const fits = Math.floor((band * everyNth - 8) / 6.5);
   const size = Math.min(line ? 0 : 24 * (pile ? 1 : series.length), band * 0.7);
   const written = !line && marks.length <= 12 && (pile || series.length === 1);
+  /** The top of a mark, with the number or the dot that stands on it. */
+  const topOf = (i: number) => {
+    const { parts } = marks[i]!;
+    const tallest = pile ? values[i]! : Math.max(...parts.flatMap((p) => p.amount ?? []));
+    if (!Number.isFinite(tallest)) return y(0);
+    return line ? y(tallest) - 5 : y(Math.max(0, tallest)) - (written ? 17 : 0);
+  };
 
   return (
     <div ref={ref} className="relative" onPointerLeave={() => onOver(null)}>
@@ -227,29 +232,29 @@ function Upright({ data, whole, over, onOver, onPick, title, line }: Drawn & { l
         ))}
       </svg>
       {over !== null && marks[over] && (
-        <Tip data={data} mark={marks[over]} left={middle(over)} width={width} />
+        <Tip data={data} mark={marks[over]} x={middle(over)} y={topOf(over)} />
       )}
     </div>
   );
 }
 
-/** What stands under the mouse, value first. */
+/** What a mark stands for, value first. */
 function Tip({
   data,
   mark,
-  left,
-  width,
+  ...place
 }: {
   data: ChartData;
   mark: Mark;
-  left: number;
-  width: number;
+  x: number | `${number}%`;
+  y: number;
+  above?: number;
 }) {
   const divided = data.series.length > 1;
   return (
-    <div
-      className="pointer-events-none absolute top-0 z-10 w-max max-w-56 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md"
-      style={left > width / 2 ? { right: width - left + 28 } : { left: left + 28 }}
+    <ChartTip
+      {...place}
+      className="max-w-56 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-md"
     >
       <p className="text-muted-foreground">{mark.label}</p>
       <p className="text-sm font-semibold tabular-nums">{said(mark.amount)}</p>
@@ -263,7 +268,7 @@ function Tip({
             </p>
           ),
         )}
-    </div>
+    </ChartTip>
   );
 }
 
@@ -281,6 +286,16 @@ function Sideways({ data, over, onOver, onPick }: Drawn) {
   const span = Math.max(0, ...ends) - low || 1;
   const zero = (-low / span) * 100;
   const share = (v: number) => (Math.abs(v) / span) * 100;
+  const divided = data.series.length > 1;
+  /** The middle of a mark's bars: of the pile, or of the longest one. */
+  const middle = (m: Mark, i: number) => {
+    if (pile) return share(ends[i]!) / 2;
+    const longest = m.parts.reduce(
+      (most, p) => (Math.abs(p.amount ?? 0) > Math.abs(most) ? p.amount! : most),
+      0,
+    );
+    return zero + ((longest / span) * 100) / 2;
+  };
   return (
     <div onPointerLeave={() => onOver(null)}>
       {data.marks.map((m, i) => (
@@ -298,41 +313,45 @@ function Sideways({ data, over, onOver, onPick }: Drawn) {
           <span className="truncate text-right text-muted-foreground" title={m.label}>
             {m.label}
           </span>
-          {pile ? (
-            <span className="flex h-4 gap-0.5" style={{ width: "100%" }}>
-              {m.parts.map((p) =>
-                p.amount ? (
-                  <span
-                    key={p.value}
-                    title={`${p.label}: ${said(p.amount)}`}
-                    className="h-full last:rounded-r"
-                    style={{
-                      width: `${share(p.amount)}%`,
-                      background: colorOf(data, p.value),
-                    }}
-                  />
-                ) : null,
-              )}
-            </span>
-          ) : (
-            <span className="block space-y-0.5">
-              {m.parts.map((p) => (
-                <span key={p.value} className="relative block h-4">
-                  {p.amount ? (
+          <div className="relative">
+            {pile ? (
+              <span className="flex h-4 gap-0.5" style={{ width: "100%" }}>
+                {m.parts.map((p) =>
+                  p.amount ? (
                     <span
-                      title={p.label ? `${p.label}: ${said(p.amount)}` : undefined}
-                      className={cn("absolute inset-y-0", p.amount > 0 ? "rounded-r" : "rounded-l")}
-                      style={{
-                        left: `${p.amount > 0 ? zero : zero - share(p.amount)}%`,
-                        width: `max(${share(p.amount)}%, 2px)`,
-                        background: colorOf(data, p.value),
-                      }}
+                      key={p.value}
+                      className="h-full last:rounded-r"
+                      style={{ width: `${share(p.amount)}%`, background: colorOf(data, p.value) }}
                     />
-                  ) : null}
-                </span>
-              ))}
-            </span>
-          )}
+                  ) : null,
+                )}
+              </span>
+            ) : (
+              <span className="block space-y-0.5">
+                {m.parts.map((p) => (
+                  <span key={p.value} className="relative block h-4">
+                    {p.amount ? (
+                      <span
+                        className={cn(
+                          "absolute inset-y-0",
+                          p.amount > 0 ? "rounded-r" : "rounded-l",
+                        )}
+                        style={{
+                          left: `${p.amount > 0 ? zero : zero - share(p.amount)}%`,
+                          width: `max(${share(p.amount)}%, 2px)`,
+                          background: colorOf(data, p.value),
+                        }}
+                      />
+                    ) : null}
+                  </span>
+                ))}
+              </span>
+            )}
+            {/* Without parts the number is already written beside the bar. */}
+            {divided && over === i && (
+              <Tip data={data} mark={m} x={`${middle(m, i)}%`} y={0} above={1000} />
+            )}
+          </div>
           <span className="min-w-12 text-right tabular-nums">{said(m.amount)}</span>
         </div>
       ))}
@@ -480,12 +499,7 @@ function Numbers({
   );
 }
 
-type Behind = {
-  mark: Mark;
-  rows: Row[] | null;
-  more?: boolean;
-  problem?: string;
-};
+type Behind = { mark: Mark; rows: Row[] | null; more?: boolean; problem?: string };
 
 export function ChartView({
   rows,
@@ -536,11 +550,7 @@ export function ChartView({
     if (!read) return setBehind({ mark, rows: mark.rows });
     const rules = rulesFor(x, mark.value, data.step);
     if (!rules)
-      return setBehind({
-        mark,
-        rows: null,
-        problem: "Filter the list to see these rows.",
-      });
+      return setBehind({ mark, rows: null, problem: "Filter the list to see these rows." });
     setBehind({ mark, rows: null });
     const answer = await read(rules);
     if (turn !== latest.current) return;

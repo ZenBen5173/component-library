@@ -4,6 +4,7 @@ import * as React from "react"
 import * as RechartsPrimitive from "recharts"
 import type { TooltipValueType } from "recharts"
 
+import { ChartTip } from "@/components/ui/chart-tip"
 import { cn } from "@/lib/utils"
 
 // Format: { THEME_NAME: CSS_SELECTOR }
@@ -114,7 +115,51 @@ ${colorConfig
   )
 }
 
-const ChartTooltip = RechartsPrimitive.Tooltip
+type ShownTooltip = RechartsPrimitive.TooltipContentProps<TooltipValueType, TooltipNameType>
+
+/** Recharts gives the middle of the mark, but the height of the mouse: the height comes from the values. */
+function PlacedTooltip({
+  content,
+  stacked,
+  ...shown
+}: ShownTooltip & { content: ChartTooltipProps["content"]; stacked?: boolean }) {
+  const scale = RechartsPrimitive.useYAxisScale()
+  const { active, payload, coordinate } = shown
+  if (!active || !payload?.length || !coordinate) return null
+  const values = payload.map((p) => Number(p.value)).filter(Number.isFinite)
+  const tallest = stacked ? values.reduce((sum, v) => sum + v, 0) : Math.max(...values)
+  const top = scale && values.length ? scale(Math.max(0, tallest)) : undefined
+  return (
+    <ChartTip x={coordinate.x ?? 0} y={top ?? coordinate.y ?? 0}>
+      {typeof content === "function"
+        ? content(shown)
+        : React.isValidElement<Partial<ShownTooltip>>(content)
+          ? React.cloneElement(content, shown)
+          : null}
+    </ChartTip>
+  )
+}
+
+type ChartTooltipProps = Omit<
+  RechartsPrimitive.TooltipProps<TooltipValueType, TooltipNameType>,
+  "content" | "position" | "offset" | "wrapperStyle"
+> & {
+  content: React.ReactElement | ((shown: ShownTooltip) => React.ReactNode)
+  /** The bars or areas stand on each other. */
+  stacked?: boolean
+}
+
+/** Stands centered above the mark, as in every chart (ChartTip), and does not follow the mouse. */
+function ChartTooltip({ content, stacked, ...props }: ChartTooltipProps) {
+  return (
+    <RechartsPrimitive.Tooltip
+      {...props}
+      isAnimationActive={false}
+      wrapperStyle={{ width: "100%", height: "100%", transform: "none" }}
+      content={(shown) => <PlacedTooltip {...shown} content={content} stacked={stacked} />}
+    />
+  )
+}
 
 function ChartTooltipContent({
   active,

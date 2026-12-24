@@ -6,6 +6,7 @@ import type {
   ColumnDef,
   ListForm,
   SortDir,
+  TableQuestion,
   TableSource,
   TableView,
 } from "./types";
@@ -13,7 +14,7 @@ import { useSource } from "./useSource";
 import { useOwn } from "./draftStore";
 import { change, fullOrder, same, type Draft } from "./view";
 import { formOf, ruleFits } from "./convert";
-import { filterTest, groupRows, searchRows, sortRows, totalOf, type Row } from "./rows";
+import { filterTest, groupRows, nestGroups, searchRows, sortRows, totalOf, type Row } from "./rows";
 
 const NO_GROUPS: ReturnType<typeof groupRows> = [];
 
@@ -62,6 +63,7 @@ export function useDataTable({
   rowId,
   pageGroup,
   source,
+  asks,
 }: {
   columns: ColumnDef[];
   data: Row[];
@@ -76,6 +78,8 @@ export function useDataTable({
   pageGroup?: string | null;
   /** Set when there are more rows on the server, which then searches, filters and sorts. */
   source?: TableSource;
+  /** What the layout needs from the server besides the view's own question. */
+  asks?: (view: TableView) => Pick<TableQuestion, "also" | "only"> & Partial<TableQuestion>;
 }) {
   const [own, setOwn] = useOwn(draftId, scope);
   const view = useMemo<TableView>(() => {
@@ -83,6 +87,7 @@ export function useDataTable({
     return { ...shown, order: fullOrder(shown.order, columns) };
   }, [base, own.draft, columns]);
   const groupBy = pageGroup !== undefined ? pageGroup : view.groupBy;
+  const subGroup = groupBy && view.subGroup !== groupBy ? view.subGroup : null;
   // Someone else may have saved the same change meanwhile, so the draft is compared again here.
   const changed = Object.keys(change(base, own.draft, {})).length > 0;
 
@@ -104,7 +109,14 @@ export function useDataTable({
     set({ totals: { ...view.totals, [key]: how ?? null } }),
   );
   const setGroupBy = useSteadyCallback((key: string | null) => {
-    set({ groupBy: key });
+    set({
+      groupBy: key,
+      subGroup: key && key !== view.subGroup ? view.subGroup : null,
+    });
+    setOwn((now) => ({ ...now, collapsed: [] }));
+  });
+  const setSubGroup = useSteadyCallback((key: string | null) => {
+    set({ subGroup: key });
     setOwn((now) => ({ ...now, collapsed: [] }));
   });
   const toggleGroup = useSteadyCallback((value: string) =>
@@ -141,7 +153,15 @@ export function useDataTable({
     return view.rules.filter((r) => !byKey.has(r.key) || ruleFits(r, byKey.get(r.key)!));
   }, [columns, view.rules]);
   // Only the given types this question touches, so a plain question still has its plain answer.
-  const used = new Set([...view.sort.map((s) => s.key), ...rules.map((r) => r.key), groupBy]);
+  const asked = source && asks?.(view);
+  const used = new Set([
+    ...view.sort.map((s) => s.key),
+    ...rules.map((r) => r.key),
+    ...(asked?.also ?? []).map((r) => r.key),
+    ...(asked?.only ?? []),
+    groupBy,
+    subGroup,
+  ]);
   const forms = columns.flatMap((c): [string, ListForm][] => {
     const form = search || used.has(c.key) ? formOf(c) : null;
     return form ? [[c.key, form]] : [];
@@ -151,6 +171,8 @@ export function useDataTable({
     ...view,
     rules,
     groupBy,
+    subGroup,
+    ...asked,
     ...(forms.length && { as: Object.fromEntries(forms) }),
   };
   const remote = useSource(source, data, question, rowId);
@@ -173,10 +195,12 @@ export function useDataTable({
   const rows = source ? remote.rows : found;
 
   const groupColumn = groupBy ? columns.find((c) => c.key === groupBy) : undefined;
-  const groups = useMemo(
-    () => (groupColumn ? groupRows(rows, groupColumn) : NO_GROUPS),
-    [rows, groupColumn],
-  );
+  const subColumn = subGroup ? columns.find((c) => c.key === subGroup) : undefined;
+  const groups = useMemo(() => {
+    if (!groupColumn) return NO_GROUPS;
+    const outer = groupRows(rows, groupColumn);
+    return subColumn ? nestGroups(outer, subColumn) : outer;
+  }, [rows, groupColumn, subColumn]);
   const collapsed = useMemo(() => new Set(own.collapsed), [own.collapsed]);
 
   const shownColumns = useMemo(() => {
@@ -228,6 +252,8 @@ export function useDataTable({
     groupBy,
     setGroupBy,
     groupColumn,
+    setSubGroup,
+    subColumn,
     groups,
     collapsed,
     toggleGroup,

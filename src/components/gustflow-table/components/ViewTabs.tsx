@@ -4,6 +4,9 @@ import { useRef, useState, type RefObject } from "react";
 import { motion, Reorder, useDragControls } from "motion/react";
 import {
   ArrowLeft,
+  CalendarDays,
+  ChartColumn,
+  ChartGantt,
   ArrowRight,
   Check,
   CopyPlus,
@@ -28,6 +31,9 @@ export const LAYOUT_CHOICES: Record<Layout, { label: string; icon: LucideIcon }>
   board: { label: "Board", icon: KanbanSquare },
   gallery: { label: "Gallery", icon: LayoutGrid },
   list: { label: "List", icon: List },
+  calendar: { label: "Calendar", icon: CalendarDays },
+  timeline: { label: "Timeline", icon: ChartGantt },
+  chart: { label: "Chart", icon: ChartColumn },
 };
 export const VIEW_NAME_MAX = 40;
 
@@ -219,6 +225,9 @@ function EditableTab({
 }) {
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Only a held tab has limits: they do not know that the row has scrolled, and would push the last
+  // tab over the one before it.
+  const [held, setHeld] = useState(false);
   const moved = useRef(false);
   const controls = useDragControls();
   const active = view === p.active;
@@ -232,20 +241,23 @@ function EditableTab({
       transition={SPRING.snappy}
       dragListener={false}
       dragControls={controls}
-      dragConstraints={row}
+      dragConstraints={held ? row : undefined}
       dragElastic={0}
       dragMomentum={false}
       onPointerDown={(e) => {
         moved.current = false;
-        if (e.pointerType === "mouse" && e.button === 0 && !p.busy && !isBuiltIn(view.key))
-          controls.start(e);
+        if (e.pointerType !== "mouse" || e.button !== 0 || p.busy || isBuiltIn(view.key)) return;
+        setHeld(true);
+        controls.start(e);
       }}
+      onPointerUp={() => setHeld(false)}
       onDragStart={() => {
         moved.current = true;
         setDragging(true);
       }}
       onDragEnd={() => {
         setDragging(false);
+        setHeld(false);
         onDropped();
       }}
       // Letting go after a drag is not a click on the tab.

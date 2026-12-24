@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { VALUELESS_OPERATORS, type TableQuestion, type TableSource } from "./types";
+import {
+  VALUELESS_OPERATORS,
+  type FilterRule,
+  type TableQuestion,
+  type TableSource,
+} from "./types";
 import type { Row } from "./rows";
 
 /** Long enough that a word being typed is asked about once, short enough to feel immediate. */
@@ -19,12 +24,16 @@ export function askedOf(q: TableQuestion): TableQuestion {
     conjunction: q.conjunction,
     groupBy: q.groupBy,
     ...(q.as && { as: q.as }),
+    // Groups inside groups need groups.
+    ...(q.groupBy && q.subGroup && { subGroup: q.subGroup }),
+    ...(q.also && { also: q.also }),
+    ...(q.only && { only: q.only }),
   };
 }
 
 /** Two questions with the same answer have the same key: which line was written first says nothing. */
 export const keyOf = (q: TableQuestion): string => {
-  const { search, sort, rules, conjunction, groupBy, as = {} } = askedOf(q);
+  const { search, sort, rules, conjunction, groupBy, as = {}, subGroup, also, only } = askedOf(q);
   const types = Object.entries(as).sort(([a], [b]) => (a < b ? -1 : 1));
   return JSON.stringify([
     search,
@@ -33,6 +42,9 @@ export const keyOf = (q: TableQuestion): string => {
     rules.length > 1 ? conjunction : "",
     groupBy,
     ...(types.length ? [types] : []),
+    ...(subGroup || also || only
+      ? [{ subGroup, also: also?.map((r) => [r.key, r.op, r.value]), only }]
+      : []),
   ]);
 };
 
@@ -155,6 +167,20 @@ export function useSource(
       return answer;
     })());
 
+  /** The rows behind one mark of a chart, whole. A string says why there are none. */
+  const readAlso = async (also: FilterRule[]): Promise<{ rows: Row[]; more: boolean } | string> => {
+    try {
+      const page = await source!.read({
+        ...askedOf({ ...question, only: undefined }),
+        also: [...(question.also ?? []), ...also],
+        offset: 0,
+      });
+      return page.ok ? page : page.message;
+    } catch {
+      return FAILED;
+    }
+  };
+
   const shown = current ?? got ?? first;
   return {
     rows: shown?.rows ?? data,
@@ -163,6 +189,7 @@ export function useSource(
     total: shown?.total ?? null,
     more: !!shown?.more,
     waiting,
+    readAlso,
     problem: failed?.key === key ? failed.message : null,
     retry: () => {
       setFailed(null);

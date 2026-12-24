@@ -30,6 +30,17 @@ import { tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type Choice = { value: string; label: string; icon?: LucideIcon };
+/** One more thing to choose for a layout, with a page of its own: a chart's kind, a calendar's date. */
+export type Picker = {
+  key: string;
+  name: string;
+  icon: LucideIcon;
+  value: string | null;
+  options: Choice[];
+  onChange: (v: string | null) => void;
+  /** What choosing nothing is called. Left out: something is always chosen. */
+  none?: string;
+};
 export type Toggle = { key: string; label: string; on: boolean };
 export type ViewSettingsProps = {
   layout?: { value: string; options: Choice[]; onChange: (v: string) => void };
@@ -43,6 +54,7 @@ export type ViewSettingsProps = {
     /** a board always groups */ always?: boolean;
   };
   card?: { items: Toggle[]; onToggle: (key: string) => void };
+  pickers?: Picker[];
   /** download / copy the rows (all of them after search and filter, or the ticked ones) */
   exports?: {
     key: string;
@@ -54,7 +66,8 @@ export type ViewSettingsProps = {
   /** add rows from a file or a paste; resolves to how many were added */
   imports?: { run: (src: File | string) => Promise<number> };
 };
-type Page = "main" | "layout" | "properties" | "group" | "card" | "export" | "import";
+type Page =
+  "main" | "layout" | "properties" | "group" | "card" | "export" | "import" | `pick-${string}`;
 
 const ROW =
   "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent";
@@ -178,7 +191,8 @@ export function ViewSettings(p: ViewSettingsProps) {
     </div>
   );
 
-  const body: Record<Page, ReactNode> = {
+  const picker = p.pickers?.find((x) => page === `pick-${x.key}`);
+  const body: Partial<Record<Page, ReactNode>> = {
     main: (
       <>
         <p className="px-2 pb-1 pt-1 text-xs font-medium text-muted-foreground">View settings</p>
@@ -206,6 +220,15 @@ export function ViewSettings(p: ViewSettingsProps) {
             now={label(p.group.options, p.group.value) ?? "None"}
           />
         ) : null}
+        {p.pickers?.map((x) => (
+          <Nav
+            key={x.key}
+            to={`pick-${x.key}`}
+            name={x.name}
+            icon={x.icon}
+            now={label(x.options, x.value) ?? x.none}
+          />
+        ))}
         {p.card ? (
           <Nav
             to="card"
@@ -375,7 +398,15 @@ export function ViewSettings(p: ViewSettingsProps) {
     ) : null,
   };
 
-  if (!p.layout && !p.properties && !p.group && !p.card && !p.exports?.length && !p.imports)
+  if (
+    !p.layout &&
+    !p.properties &&
+    !p.group &&
+    !p.card &&
+    !p.pickers?.length &&
+    !p.exports?.length &&
+    !p.imports
+  )
     return null;
   return (
     <Popover
@@ -412,7 +443,30 @@ export function ViewSettings(p: ViewSettingsProps) {
             exit={{ opacity: 0, x: page === "main" ? 8 : -8 }}
             transition={tween("fast")}
           >
-            {body[page]}
+            {picker ? (
+              <>
+                <Head title={picker.name} />
+                <div className="max-h-72 overflow-y-auto">
+                  {picker.none !== undefined && (
+                    <Pick on={picker.value === null} onClick={() => picker.onChange(null)}>
+                      <span className="text-muted-foreground">{picker.none}</span>
+                    </Pick>
+                  )}
+                  {picker.options.map((o) => (
+                    <Pick
+                      key={o.value}
+                      on={o.value === picker.value}
+                      icon={o.icon}
+                      onClick={() => picker.onChange(o.value)}
+                    >
+                      {o.label}
+                    </Pick>
+                  ))}
+                </div>
+              </>
+            ) : (
+              body[page]
+            )}
           </motion.div>
         </AnimatePresence>
       </PopoverContent>

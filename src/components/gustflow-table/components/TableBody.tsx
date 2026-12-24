@@ -20,7 +20,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "../types";
-import type { Row, RowGroup } from "../rows";
+import { itemsOf, type Row, type RowGroup } from "../rows";
 import { COLUMN_TYPE_REGISTRY } from "../columnTypes";
 import { CellRenderer } from "./CellRenderer";
 
@@ -182,32 +182,8 @@ const Cells = memo(function Cells(p: CellsProps) {
   );
 });
 
-type Item = { key: string; row: Row; group?: undefined } | { key: string; group: RowGroup };
-
-/** Rows in one list with their group headings, so grouped tables scroll as cheaply as plain ones. */
-function useItems(
-  rows: Row[],
-  groups: RowGroup[] | null,
-  collapsed: ReadonlySet<string>,
-  rowId: (row: Row) => string,
-) {
-  return useMemo(() => {
-    const headings: number[] = [];
-    if (!groups)
-      return { headings, items: rows.map((row, i): Item => ({ key: rowId(row) || `#${i}`, row })) };
-    const items: Item[] = [];
-    for (const group of groups) {
-      headings.push(items.length);
-      items.push({ key: `group:${group.value}`, group });
-      if (collapsed.has(group.value)) continue;
-      // A row can stand in more than one group, so its key names the group too.
-      group.rows.forEach((row, i) =>
-        items.push({ key: `${group.value}:${rowId(row) || `#${i}`}`, row }),
-      );
-    }
-    return { headings, items };
-  }, [rows, groups, collapsed, rowId]);
-}
+/** A heading's height, so the one inside a group knows where to stop below the group's own. */
+const HEADING = 37;
 
 /**
  * The rows of a table. Only the rows on screen exist in the page, whether the table holds fifty or
@@ -217,7 +193,7 @@ export function TableBody({
   scroller,
   rows,
   groups,
-  groupLabel,
+  groupLabels,
   collapsed,
   onToggleGroup,
   rowId,
@@ -235,7 +211,8 @@ export function TableBody({
   scroller: React.RefObject<HTMLDivElement | null>;
   rows: Row[];
   groups: RowGroup[] | null;
-  groupLabel: string;
+  /** The names of the columns the rows are grouped by, outer one first. */
+  groupLabels: string[];
   collapsed: ReadonlySet<string>;
   onToggleGroup: (value: string) => void;
   rowId: (row: Row) => string;
@@ -252,9 +229,17 @@ export function TableBody({
   /** Asks for more rows, when the last ones are nearly on screen. */
   onEnd?: () => void;
 }) {
-  const { items, headings } = useItems(rows, groups, collapsed, rowId);
-  /** The heading of the group being scrolled through: it stays under the column names. */
-  const current = useRef(-1);
+  const items = useMemo(
+    () => itemsOf(rows, groups, collapsed, rowId),
+    [rows, groups, collapsed, rowId],
+  );
+  const headings = useMemo(() => {
+    const at: [number[], number[]] = [[], []];
+    items.forEach((item, i) => item.group && at[item.level].push(i));
+    return at;
+  }, [items]);
+  /** The headings of the groups being scrolled through: they stay under the column names. */
+  const current = useRef<number[]>([]);
   // Somebody may scroll the rows the server drew before the page is ready. That place is kept; a view
   // opened later starts at its top.
   const takesOver = useRef(useSyncExternalStore(never, isFalse, isTrue));
@@ -276,8 +261,10 @@ export function TableBody({
     useFlushSync: false,
     rangeExtractor: (range: Range) => {
       const seen = defaultRangeExtractor(range);
-      current.current = headings.findLast((i) => i <= range.startIndex) ?? -1;
-      return current.current < 0 || current.current >= seen[0]! ? seen : [current.current, ...seen];
+      const outer = headings[0].findLast((i) => i <= range.startIndex) ?? -1;
+      const inner = headings[1].findLast((i) => i <= range.startIndex) ?? -1;
+      current.current = [outer, inner > outer ? inner : -1].filter((i) => i >= 0);
+      return [...current.current.filter((i) => i < seen[0]!), ...seen];
     },
   });
 
@@ -310,31 +297,47 @@ export function TableBody({
           transform: `translateY(${v.start}px)`,
         };
         if (item.group) {
-          const { group } = item;
-          const closed = collapsed.has(group.value);
-          const stuck = v.index === current.current;
+          const { group, level } = item;
+          const closed = collapsed.has(group.key);
+          const stuck = current.current.includes(v.index);
           return (
             <div
               key={v.key}
               ref={virtual.measureElement}
               data-index={v.index}
               role="row"
-              className="z-[6] border-y border-[var(--border)] bg-muted"
-              style={stuck ? { position: "sticky", top: ROW_HEIGHT, zIndex: 7 } : place}
+              className={cn(
+                "z-[6] border-y border-[var(--border)]",
+                level ? "bg-card" : "bg-muted",
+              )}
+              style={
+                stuck
+                  ? {
+                      position: "sticky",
+                      top: ROW_HEIGHT + level * HEADING,
+                      zIndex: 8 - level,
+                    }
+                  : place
+              }
             >
               <div role="cell" className="sticky left-0 w-fit">
                 <button
                   type="button"
                   aria-expanded={!closed}
-                  onClick={() => onToggleGroup(group.value)}
-                  className="flex items-center gap-2 px-3 py-2 text-left text-xs font-medium transition-colors hover:text-foreground"
+                  onClick={() => onToggleGroup(group.key)}
+                  className={cn(
+                    "flex h-[35px] items-center gap-2 px-3 text-left text-xs font-medium transition-colors hover:text-foreground",
+                    level > 0 && "pl-8",
+                  )}
                 >
                   {closed ? (
                     <ChevronRight className="size-3.5" />
                   ) : (
                     <ChevronDown className="size-3.5" />
                   )}
-                  <span className="uppercase text-[var(--muted-foreground)]">{groupLabel}:</span>
+                  <span className="uppercase text-[var(--muted-foreground)]">
+                    {groupLabels[level]}:
+                  </span>
                   <span className="text-sm font-semibold text-[var(--foreground)]">
                     {group.label}
                   </span>

@@ -23,6 +23,7 @@ export function ownView(
     hidden: columns.filter((c) => c.hidden).map((c) => c.key),
     order: columns.map((c) => c.key),
     groupBy: null,
+    subGroup: null,
     board: null,
     hideEmpty: false,
     card: null,
@@ -31,6 +32,10 @@ export function ownView(
     totals: Object.fromEntries(
       columns.flatMap((c) => (c.aggregate ? [[c.key, c.aggregate] as const] : [])),
     ),
+    dateBy: null,
+    dateEnd: null,
+    scale: null,
+    chart: null,
   };
 }
 

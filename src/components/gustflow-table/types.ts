@@ -339,8 +339,42 @@ export interface CatalogueDef {
 }
 
 /** How the rows are drawn. */
-export const LAYOUTS = ["table", "board", "gallery", "list"] as const;
+export const LAYOUTS = [
+  "table",
+  "board",
+  "gallery",
+  "list",
+  "calendar",
+  "timeline",
+  "chart",
+] as const;
 export type Layout = (typeof LAYOUTS)[number];
+/** For a screen that names its layouts. Each is offered only when the table has a column for it. */
+export const TIME_AND_CHART = ["calendar", "timeline", "chart"] as const satisfies Layout[];
+
+/** How much time a calendar or timeline shows at once. A calendar shows a week or a month. */
+export const SCALES = ["week", "month", "quarter", "year"] as const;
+export type Scale = (typeof SCALES)[number];
+
+export const CHART_KINDS = ["bars", "rows", "line", "donut"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+/** The steps in which a chart counts dates. */
+export const STEPS = ["day", "week", "month", "quarter", "year"] as const;
+export type Step = (typeof STEPS)[number];
+
+/** What a chart shows (ADR 0073). */
+export type ChartView = {
+  kind: ChartKind;
+  /** The column whose values stand along the chart; null: the table's own choice. */
+  x: string | null;
+  /** The step, when that column is a date. */
+  step: Step;
+  how: ColumnAggregate;
+  /** The number column that is added up. Not used by a count. */
+  y: string | null;
+  /** A second column that divides each bar or line. */
+  split: string | null;
+};
 
 /**
  * Everything one view of a table keeps . A view changes how the rows are shown, never
@@ -355,6 +389,8 @@ export type TableView = {
   hidden: string[];
   order: string[];
   groupBy: string | null;
+  /** Groups inside each group, and rows across a board; null: none. */
+  subGroup: string | null;
   /** The column a board makes its lanes from; null: the table's own choice. */
   board: string | null;
   hideEmpty: boolean;
@@ -364,6 +400,13 @@ export type TableView = {
   wrap: string[];
   /** The sum, average and so on under a column; null: none, also where the column declares one. */
   totals: Record<string, ColumnAggregate | null>;
+  /** The date that places a row on a calendar or starts its bar on a timeline; null: the first date. */
+  dateBy: string | null;
+  /** The date that ends a row's bar on a timeline; null: one day. */
+  dateEnd: string | null;
+  /** null: a month. */
+  scale: Scale | null;
+  chart: ChartView | null;
 };
 
 /** The view every table has. It can be renamed and changed, but not deleted. */
@@ -424,6 +467,12 @@ export type TableQuestion = Pick<TableView, "sort" | "rules" | "conjunction" | "
   as?: Record<string, ListForm>;
   /** Only rows whose value in this column does not fit the type it is read as. */
   unfit?: string;
+  /** Groups inside each group: rows of one come together too. */
+  subGroup?: string | null;
+  /** Lines that every row must meet, whatever the view's own filter says: a calendar's month. */
+  also?: FilterRule[];
+  /** Only these columns are needed, so more rows come at a time: a chart. */
+  only?: string[];
 };
 export type SourcePage =
   | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: number | null }
@@ -505,7 +554,7 @@ export interface DataTableProps {
   /** view tabs, drawn at the left of the toolbar. */
   leading?: ReactNode;
   /** the page's parts of the view settings menu (layout Table / Board, its own group-by, card fields). */
-  view?: Pick<ViewSettingsProps, "layout" | "group" | "card">;
+  view?: Pick<ViewSettingsProps, "layout" | "group" | "card" | "pickers">;
   /** the layouts this table offers under View settings → Layout (first one opens first). */
   layouts?: Layout[];
   /** Gallery as the library's Catalogue card: picture, chips, ribbon, one action, ticking. Without `layouts` it gives Gallery and Table. */

@@ -646,6 +646,7 @@ export function ViewBar({
   conjunction,
   setConjunction,
   groupByColumn,
+  subGroupColumn,
   clearGroupBy,
   /** Bumped by the toolbar icons to open a panel that has just appeared. */
   openPanel,
@@ -661,6 +662,7 @@ export function ViewBar({
   conjunction: FilterConjunction;
   setConjunction: (c: FilterConjunction) => void;
   groupByColumn?: ColumnDef | null;
+  subGroupColumn?: ColumnDef | null;
   clearGroupBy?: () => void;
   openPanel?: { panel: "sort" | "filter"; n: number; toggle?: boolean } | null;
   /** Present while this person sees something other than the saved view. */
@@ -705,6 +707,7 @@ export function ViewBar({
         >
           <AnimatedLucide name={columnIconName(groupByColumn) as never} size={14} />
           Grouped by {groupByColumn.label}
+          {subGroupColumn && `, then ${subGroupColumn.label}`}
           {clearGroupBy && <X className="size-3" />}
         </button>
       )}
@@ -727,10 +730,7 @@ export function ViewBar({
               type="button"
               onClick={onSave}
               disabled={saving}
-              className={cn(
-                CHIP,
-                "text-primary hover:bg-primary/10 disabled:opacity-60",
-              )}
+              className={cn(CHIP, "text-primary hover:bg-primary/10 disabled:opacity-60")}
             >
               {saving ? "Saving…" : "Save for everyone"}
             </button>

@@ -1,19 +1,35 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ClipboardList } from "lucide-react";
+import {
+  CalendarCheck2,
+  CalendarDays,
+  ChartBar,
+  ChartColumn,
+  ChartLine,
+  ChartPie,
+  ClipboardList,
+  Columns3,
+  Rows4,
+  Sigma,
+} from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./shims";
 import {
+  CHART_KINDS,
   FIRST_VIEW,
+  LAYOUTS,
+  STEPS,
   operatorsFor,
   type ColumnDef,
   type ColumnType,
   type DataTableProps,
   type Layout,
+  type ChartView as ChartSettings,
   type SavedView,
+  type TableView,
 } from "./types";
 import { sameColumns, useDataTable, useSteady, useSteadyCallback } from "./useDataTable";
 import { useViews, viewLink } from "./useViews";
@@ -22,10 +38,17 @@ import { asType, Currency } from "./looks";
 import { ruleFits, targetsOf, whyFixed } from "./convert";
 import { previewType, useConversions, withGivenRows } from "./useConversions";
 import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
-import type { Row } from "./rows";
+import { DATED, type Row } from "./rows";
+import { calendarOf } from "./dates";
+import { chartAsks, measureName } from "./chart";
+import { CalendarView } from "./components/CalendarView";
+import { ChartView } from "./components/ChartView";
+import { useToday } from "./components/periods";
+import { TimelineView } from "./components/TimelineView";
 import { BoardView, GalleryView, ListView } from "./components/Views";
 import { CatalogueGrid } from "./components/CatalogueGrid";
 import { Toolbar } from "./components/Toolbar";
+import type { Picker } from "./components/ViewSettings";
 import { ScrollRail } from "./components/ScrollRail";
 import { ViewBar } from "./components/ViewBar";
 import { LAYOUT_CHOICES, VIEW_NAME_MAX, ViewTabs } from "./components/ViewTabs";
@@ -53,6 +76,25 @@ const NO_TICKS: ReadonlySet<string> = new Set();
 const canGroup = (c: ColumnDef) =>
   c.groupable ?? ["text", "select", "multi_select", "status", "person"].includes(c.type);
 
+const DEFAULT_CHART: ChartSettings = {
+  kind: "bars",
+  x: null,
+  step: "month",
+  how: "count",
+  y: null,
+  split: null,
+};
+/** A calendar draws at most this many rows of a long list by itself; the rest come with a click. */
+const MOST_IN_CALENDAR = 1000;
+/** A chart of a longer list waits for a click: each drawing counts against the person's read limit. */
+const CHART_BY_ITSELF = 3000;
+/** The most rows a list gives, as MOST_ROWS on the server. */
+const MOST_ROWS = 10_000;
+const isChecked = (c: ColumnDef) => c.type === "checkbox" || c.type === "boolean";
+/** What a chart can stand along, and be divided by. */
+const canChart = (c: ColumnDef) => canGroup(c) || DATED.has(c.type) || isChecked(c);
+const choices = (columns: ColumnDef[]) => columns.map((c) => ({ value: c.key, label: c.label }));
+
 const widthOf = (col: ColumnDef, chosen: Record<string, number>) =>
   Math.max(
     MIN_WIDTH,
@@ -63,12 +105,26 @@ const widthOf = (col: ColumnDef, chosen: Record<string, number>) =>
       ),
   );
 
-/** Says, read only, what the shared view does, so a hidden filter is never a secret . */
+const KIND_LOOK = {
+  bars: { label: "Bars", icon: ChartColumn },
+  rows: { label: "Bars on their side", icon: ChartBar },
+  line: { label: "Line", icon: ChartLine },
+  donut: { label: "Donut", icon: ChartPie },
+} as const;
+const STEP_NAMES = {
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  quarter: "Quarter",
+  year: "Year",
+};
+
+/** Says, read only, what the shared view does, so a hidden filter is never a secret. */
 function lockedSummary(
   columns: ColumnDef[],
   sort: { key: string; dir: "asc" | "desc" }[],
   rules: { key: string }[],
-  groupBy: string | null,
+  groupBy: (string | null)[],
 ): string {
   // A column this person does not have is left out: its name may be restricted, and it does nothing here.
   const labels = (keys: string[]) =>
@@ -76,7 +132,7 @@ function lockedSummary(
   const [sorted, filtered, grouped] = [
     labels(sort.map((s) => s.key)),
     labels(rules.map((r) => r.key)),
-    labels(groupBy ? [groupBy] : []),
+    labels(groupBy.flatMap((k) => k ?? [])),
   ];
   const parts = [
     sorted && `sorted by ${sorted}`,
@@ -186,17 +242,27 @@ export function DataTable({
     columns.find((c) => canGroup(c) && (c.type === "select" || c.type === "status")) ??
     columns.find(canGroup)
   )?.key;
-  const layouts: Layout[] | undefined =
+  // On a long list the server must be able to ask about the column.
+  const known = columns.filter((c) => !source || source.keys.includes(c.key));
+  const dateColumns = known.filter((c) => DATED.has(c.type));
+  const chartColumns = known.filter(canChart);
+  const numberColumns = known.filter((c) => c.type === "number");
+  const fits = (l: Layout) =>
+    l === "calendar" || l === "timeline"
+      ? dateColumns.length > 0
+      : l !== "chart" || chartColumns.length > 0;
+  const layouts: Layout[] | undefined = (
     givenLayouts ??
     (catalogue
       ? catalogue.defaultView === "table"
         ? ["table", "gallery"]
         : ["gallery", "table"]
       : savedViews
-        ? (["table", "board", "gallery", "list"] as const).filter(
-            (l) => l !== "board" || firstGroup,
-          )
-        : undefined);
+        ? LAYOUTS.filter((l) => l !== "board" || firstGroup)
+        : undefined)
+  )?.filter(fits);
+  const layoutFrom = (l: Layout | null): Layout =>
+    l && layouts?.includes(l) ? l : (layouts?.[0] ?? "table");
 
   const rulesText = JSON.stringify(defaultRules);
   const own = useMemo(
@@ -207,6 +273,39 @@ export function DataTable({
     () => (config ? { ...config, order: fullOrder(config.order, columns) } : own),
     [config, own, columns],
   );
+  // --- Dates and charts ---
+  const today = useToday();
+  /** The day whose week, month or year is shown. It is this person's place, never part of the view. */
+  const [place, setPlace] = useState<string | null>(null);
+  const day = place ?? today;
+  /** The chosen column; the first that fits when nobody chose; none when it is not here (any more). */
+  const pick = (from: ColumnDef[], key: string | null | undefined) =>
+    key ? from.find((c) => c.key === key) : from[0];
+  const chartParts = (v: TableView) => {
+    const chart = v.chart ?? DEFAULT_CHART;
+    return {
+      chart,
+      x: chart.x ? pick(chartColumns, chart.x) : (chartColumns.find((c) => c.key === firstGroup) ?? chartColumns[0]), // prettier-ignore
+      y: chart.how === "count" ? undefined : numberColumns.find((c) => c.key === chart.y),
+      split: chartColumns.find((c) => c.key === chart.split),
+    };
+  };
+  const asks = (v: TableView) => {
+    const layout = layoutFrom(v.layout);
+    if (layout === "chart") {
+      const { chart, x, y, split } = chartParts(v);
+      return chartAsks(chart.how, x, y, split);
+    }
+    const date = pick(dateColumns, v.dateBy);
+    if (layout !== "calendar" || !day || !date) return {};
+    const { from, to } = calendarOf(day, v.scale === "week" ? "week" : "month");
+    return {
+      also: [
+        { id: "from", key: date.key, op: "on_or_after" as const, value: from },
+        { id: "to", key: date.key, op: "on_or_before" as const, value: to },
+      ],
+    };
+  };
   const state = useDataTable({
     columns,
     data,
@@ -216,10 +315,9 @@ export function DataTable({
     rowId,
     pageGroup,
     source,
+    asks,
   });
   const { view, rows, remote } = state;
-  const layoutFrom = (l: Layout | null): Layout =>
-    l && layouts?.includes(l) ? l : (layouts?.[0] ?? "table");
   const layout = layoutFrom(view.layout);
   const isTable = layout === "table";
 
@@ -277,6 +375,147 @@ export function DataTable({
     ? view.board
     : firstGroup;
   const boardColumn = columns.find((c) => c.key === boardKey);
+  const dateColumn = pick(dateColumns, view.dateBy);
+  const endColumn = dateColumns.find((c) => c.key === view.dateEnd && c !== dateColumn);
+  const { chart, x: chartX, y: chartY, split: chartSplit } = chartParts(view);
+  const setChart = (part: Partial<ChartSettings>) => state.set({ chart: { ...chart, ...part } });
+  const groupable = columns.filter(canGroup);
+  const subGroupPicker = (outer: string | null | undefined) =>
+    outer
+      ? [
+          {
+            key: "sub",
+            name: "Sub-group",
+            icon: Rows4,
+            value: view.subGroup === outer ? null : view.subGroup,
+            options: choices(groupable.filter((c) => c.key !== outer)),
+            onChange: state.setSubGroup,
+            none: "None",
+          },
+        ]
+      : [];
+  const pickers: Picker[] =
+    layout === "calendar"
+      ? [
+          {
+            key: "date",
+            name: "Date",
+            icon: CalendarDays,
+            value: dateColumn?.key ?? null,
+            options: choices(dateColumns),
+            onChange: (dateBy) => state.set({ dateBy }),
+          },
+        ]
+      : layout === "timeline"
+        ? [
+            {
+              key: "date",
+              name: "Start",
+              icon: CalendarDays,
+              value: dateColumn?.key ?? null,
+              options: choices(dateColumns),
+              onChange: (dateBy) => state.set({ dateBy }),
+            },
+            {
+              key: "end",
+              name: "End",
+              icon: CalendarCheck2,
+              value: endColumn?.key ?? null,
+              options: choices(dateColumns.filter((c) => c !== dateColumn)),
+              onChange: (dateEnd) => state.set({ dateEnd }),
+              none: "One day",
+            },
+            ...(pageGroup === undefined ? subGroupPicker(state.groupBy) : []),
+          ]
+        : layout === "chart"
+          ? [
+              {
+                key: "kind",
+                name: "Chart",
+                icon: KIND_LOOK[chart.kind].icon,
+                value: chart.kind,
+                options: CHART_KINDS.map((k) => ({
+                  value: k,
+                  ...KIND_LOOK[k],
+                })),
+                onChange: (kind) => setChart({ kind: kind as ChartSettings["kind"] }),
+              },
+              {
+                key: "x",
+                name: "Across",
+                icon: Columns3,
+                value: chartX?.key ?? null,
+                options: choices(chartColumns),
+                onChange: (x) =>
+                  setChart({
+                    x,
+                    split: chart.split === x ? null : chart.split,
+                  }),
+              },
+              ...(chartX && DATED.has(chartX.type)
+                ? [
+                    {
+                      key: "step",
+                      name: "Each step",
+                      icon: CalendarDays,
+                      value: chart.step,
+                      options: STEPS.map((s) => ({
+                        value: s,
+                        label: STEP_NAMES[s],
+                      })),
+                      onChange: (step: string | null) =>
+                        setChart({ step: step as ChartSettings["step"] }),
+                    },
+                  ]
+                : []),
+              {
+                key: "y",
+                name: "Shows",
+                icon: Sigma,
+                value: chartY ? `${chart.how} ${chartY.key}` : "count",
+                options: [
+                  { value: "count", label: measureName("count", undefined) },
+                  ...numberColumns.flatMap((c) =>
+                    (["sum", "avg", "min", "max"] as const).map((how) => ({
+                      value: `${how} ${c.key}`,
+                      label: measureName(how, c),
+                    })),
+                  ),
+                ],
+                onChange: (v) => {
+                  // The way first, then the key, which may hold a space of its own.
+                  const at = v!.indexOf(" ");
+                  if (at < 0) return setChart({ how: "count", y: null });
+                  setChart({
+                    how: v!.slice(0, at) as ChartSettings["how"],
+                    y: v!.slice(at + 1),
+                  });
+                },
+              },
+              ...(chart.kind === "donut"
+                ? []
+                : [
+                    {
+                      key: "split",
+                      name: "Divided by",
+                      icon: Rows4,
+                      value: chartSplit && chartSplit !== chartX ? chartSplit.key : null,
+                      // A row that is in two parts at once would make the bar too high.
+                      options: choices(
+                        chartColumns.filter(
+                          (c) => c !== chartX && !DATED.has(c.type) && c.type !== "multi_select",
+                        ),
+                      ),
+                      onChange: (split: string | null) => setChart({ split }),
+                      none: "Nothing",
+                    },
+                  ]),
+            ]
+          : layout === "board"
+            ? subGroupPicker(boardKey)
+            : isTable && pageGroup === undefined
+              ? subGroupPicker(state.groupBy)
+              : [];
   const viewParts = layouts
     ? {
         layout:
@@ -297,8 +536,15 @@ export function DataTable({
                 onHideEmpty: (hideEmpty: boolean) => state.set({ hideEmpty }),
                 always: true,
               }
-            : undefined,
-        card: !isTable
+            : layout === "timeline" && pageGroup === undefined
+              ? {
+                  value: state.groupBy,
+                  options: choices(groupable),
+                  onChange: state.setGroupBy,
+                }
+              : undefined,
+        pickers,
+        card: ["board", "gallery", "list", "calendar", "chart"].includes(layout)
           ? {
               items: cardable.map((c) => ({
                 key: c.key,
@@ -312,7 +558,35 @@ export function DataTable({
             }
           : undefined,
       }
-    : pageView;
+    : { ...pageView, pickers };
+
+  /** The view names a column that this person does not have, or that is no longer a date or number. */
+  const missing =
+    layout === "chart"
+      ? !chartX || (chart.how !== "count" && !chartY)
+      : (layout === "calendar" || layout === "timeline") && !dateColumn;
+
+  /** The view whose chart this person asked to draw, however long the list is. */
+  const [chartAsked, setChartAsked] = useState<string | null>(null);
+  const chartHeld =
+    layout === "chart" &&
+    !!remote?.more &&
+    !remote.waiting &&
+    (remote.total ?? rows.length) > CHART_BY_ITSELF &&
+    chartAsked !== viewKey;
+  // A chart needs every row, and a calendar the whole month: they do not wait for someone to scroll.
+  const wants =
+    !!remote &&
+    remote.more &&
+    !remote.waiting &&
+    !remote.problem &&
+    !missing &&
+    !chartHeld &&
+    (layout === "chart" || (layout === "calendar" && rows.length < MOST_IN_CALENDAR));
+  const loadMore = useSteadyCallback(() => remote?.loadMore());
+  useEffect(() => {
+    if (wants) loadMore();
+  }, [wants, rows, loadMore]);
 
   /**
    * Which panel the toolbar just asked for. The panels hang on the chips in the bar below, which
@@ -369,7 +643,9 @@ export function DataTable({
       .filter(
         ({ config: v }) =>
           v?.rules.some((r) => r.key === c.key && !ruleFits(r, c)) ||
-          (c.type !== "number" && v?.totals[c.key] && v.totals[c.key] !== "count"),
+          (c.type !== "number" &&
+            ((v?.totals[c.key] && v.totals[c.key] !== "count") || v?.chart?.y === c.key)) ||
+          (c.type !== "date" && (v?.dateBy === c.key || v?.dateEnd === c.key)),
       )
       .map((v) => v.name);
 
@@ -445,6 +721,8 @@ export function DataTable({
   const allTicked: boolean | "indeterminate" =
     tickedRows.length === 0 ? false : tickedRows.length === rows.length ? true : "indeterminate";
 
+  // On a long list a chart or calendar holds only some columns or days: a file would miss the rest.
+  const canDownload = canExport && !(remote && (layout === "chart" || layout === "calendar"));
   const exportName =
     typeof exportable === "string"
       ? exportable
@@ -528,6 +806,8 @@ export function DataTable({
   const inAll = remote ? (remote.total ?? rows.length) : Math.max(data.length, knownTotal ?? 0);
   const summed =
     hasFooter && shownColumns.some((c) => view.totals[c.key] && view.totals[c.key] !== "count");
+  const groupLabels = [state.groupColumn, state.subColumn].flatMap((c) => c?.label ?? []);
+  const chartWaits = layout === "chart" && !!remote && (remote.waiting || remote.more);
   // Another question's rows start at the top.
   const shownKey = remote?.shownKey;
   const lastShown = useRef(shownKey);
@@ -566,12 +846,17 @@ export function DataTable({
             hasSort={sortButton ? sortButton.active : view.sort.length > 0}
             hasFilters={filterButton ? filterButton.active : view.rules.length > 0}
             // the icons open (and close) an empty panel; nothing is sorted or filtered until the person adds it
-            onOpenSort={locked ? undefined : (sortButton?.onClick ?? (() => askFor("sort", true)))}
+            // A chart has an order of its own.
+            onOpenSort={
+              locked || layout === "chart"
+                ? undefined
+                : (sortButton?.onClick ?? (() => askFor("sort", true)))
+            }
             onOpenFilter={
               locked ? undefined : (filterButton?.onClick ?? (() => askFor("filter", true)))
             }
-            onExportCsv={exportable && canExport ? () => exportRows("csv") : undefined}
-            onExport={canExport ? exportRows : undefined}
+            onExportCsv={exportable && canDownload ? () => exportRows("csv") : undefined}
+            onExport={canDownload ? exportRows : undefined}
             onImport={
               onImport
                 ? async (src) => {
@@ -581,6 +866,7 @@ export function DataTable({
                   }
                 : undefined
             }
+            hasColumns={isTable || !layouts}
             view={locked ? undefined : viewParts}
             groupBy={state.groupBy}
             setGroupBy={locked || pageGroup !== undefined ? undefined : state.setGroupBy}
@@ -594,7 +880,10 @@ export function DataTable({
 
         {locked && (
           <p className="mb-2 text-xs text-muted-foreground empty:hidden">
-            {lockedSummary(columns, view.sort, view.rules, state.groupBy)}
+            {lockedSummary(columns, view.sort, view.rules, [
+              state.groupBy,
+              state.subColumn?.key ?? null,
+            ])}
           </p>
         )}
         {!locked && (
@@ -606,7 +895,8 @@ export function DataTable({
             setRules={(rules) => state.set({ rules })}
             conjunction={view.conjunction}
             setConjunction={(conjunction) => state.set({ conjunction })}
-            groupByColumn={isTable ? state.groupColumn : null}
+            groupByColumn={isTable || layout === "timeline" ? state.groupColumn : null}
+            subGroupColumn={state.subColumn}
             clearGroupBy={pageGroup === undefined ? () => state.setGroupBy(null) : undefined}
             openPanel={openPanel}
             onReset={state.changed ? state.reset : undefined}
@@ -660,10 +950,89 @@ export function DataTable({
 
         {/* Board, gallery and list draw the same rows, after search, filter and sort. */}
         {!isTable &&
-          (rows.length === 0 ? (
+          (missing ? (
+            <p role="status" className="rounded-lg border border-border bg-card p-6 text-sm">
+              This view uses a column that you do not have here
+              {locked ? "." : ". Choose another one in View settings."}
+            </p>
+          ) : (layout === "calendar" || layout === "timeline") && !(day && today) ? (
+            <Skeleton className="h-96 w-full rounded-lg" />
+          ) : chartHeld ? (
+            <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-card p-6 text-sm">
+              <p>
+                {`This list has ${inAll.toLocaleString("en")} rows, and a chart has to read ${inAll > MOST_ROWS ? `the first ${MOST_ROWS.toLocaleString("en")}` : "all"} of them.`}
+              </p>
+              <button
+                type="button"
+                onClick={() => setChartAsked(viewKey)}
+                className="h-9 rounded-md border border-border px-3 font-medium hover:bg-accent"
+              >
+                Draw the chart
+              </button>
+            </div>
+          ) : layout === "chart" && chartX && (rows.length > 0 || chartWaits) ? (
+            <ChartView
+              {...cardProps}
+              view={chart}
+              x={chartX}
+              y={chartY}
+              split={chart.kind === "donut" ? undefined : chartSplit}
+              waiting={
+                chartWaits
+                  ? `Reading ${rows.length.toLocaleString("en")} of ${inAll.toLocaleString("en")} rows`
+                  : undefined
+              }
+              read={remote?.readAlso}
+              notes={
+                chartX.type === "multi_select"
+                  ? [`A row with more than one choice in ${chartX.label} counts in each.`]
+                  : []
+              }
+            />
+          ) : layout === "calendar" && dateColumn ? (
+            <CalendarView
+              {...cardProps}
+              dateCol={dateColumn}
+              day={day!}
+              today={today!}
+              scale={view.scale ?? "month"}
+              onMove={setPlace}
+              onScale={(scale) => state.set({ scale })}
+              note={remote ? "Rows without a date are not on the calendar." : undefined}
+            />
+          ) : rows.length === 0 ? (
             nothing
+          ) : layout === "timeline" && dateColumn ? (
+            <TimelineView
+              key={viewKey}
+              rows={rows}
+              titleCol={titleColumn}
+              startCol={dateColumn}
+              endCol={endColumn}
+              groups={state.groupColumn ? state.groups : null}
+              groupLabels={groupLabels}
+              collapsed={state.collapsed}
+              onToggleGroup={state.toggleGroup}
+              def={cards}
+              rowId={rowId}
+              onOpen={actions.open}
+              day={day!}
+              today={today!}
+              scale={view.scale ?? "month"}
+              onMove={setPlace}
+              onScale={(scale) => state.set({ scale })}
+              more={remote?.more}
+              onEnd={remote && !remote.waiting && !remote.problem ? remote.loadMore : undefined}
+            />
           ) : layout === "board" && boardColumn ? (
-            <BoardView {...cardProps} groupCol={boardColumn} hideEmpty={view.hideEmpty} />
+            <BoardView
+              {...cardProps}
+              groupCol={boardColumn}
+              subCol={groupable.find((c) => c.key === view.subGroup && c !== boardColumn)}
+              collapsed={state.collapsed}
+              onToggleGroup={state.toggleGroup}
+              hideEmpty={view.hideEmpty}
+            />
           ) : layout === "list" ? (
             <ListView {...cardProps} />
           ) : catalogue ? (
@@ -782,7 +1151,7 @@ export function DataTable({
                     scroller={scrollRef}
                     rows={rows}
                     groups={state.groupColumn ? state.groups : null}
-                    groupLabel={state.groupColumn?.label ?? ""}
+                    groupLabels={groupLabels}
                     collapsed={state.collapsed}
                     onToggleGroup={state.toggleGroup}
                     rowId={rowId}
@@ -840,7 +1209,7 @@ export function DataTable({
           </div>
         )}
 
-        {!loading && rows.length > 0 && (
+        {!loading && rows.length > 0 && !chartWaits && (
           <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
             {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
             {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}

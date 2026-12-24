@@ -119,13 +119,21 @@ export function sortRows(
 
 // --- Group ---
 
-export type RowGroup = { value: string; label: string; rows: Row[] };
+export type RowGroup = {
+  value: string;
+  label: string;
+  rows: Row[];
+  /** What a closed group is remembered by. A group inside another names both. */
+  key: string;
+  /** The groups inside this one. */
+  groups?: RowGroup[];
+};
 export const NO_VALUE = "";
 
-const DATED = new Set(["date", "created_time", "last_edited_time"]);
+export const DATED = new Set(["date", "created_time", "last_edited_time"]);
 
 /** The groups one cell belongs to: a row with three goods stands under each of them. */
-function groupValues(col: ColumnDef, value: unknown): string[] {
+export function groupValues(col: ColumnDef, value: unknown): string[] {
   if (DATED.has(col.type)) {
     const day = toLocalDate(value);
     return [day ? format(day, "yyyy-MM-dd") : NO_VALUE];
@@ -159,6 +167,7 @@ export function groupRows(rows: Row[], col: ColumnDef, withEmpty = false): RowGr
     .sort(([a], [b]) => compareValues(rank(a), rank(b)) || compareValues(a, b))
     .map(([value, list]) => ({
       value,
+      key: value,
       label:
         value === NO_VALUE
           ? "No value"
@@ -171,13 +180,50 @@ export function groupRows(rows: Row[], col: ColumnDef, withEmpty = false): RowGr
     }));
 }
 
+/** Groups, with the groups of a second column inside each. */
+export function nestGroups(groups: RowGroup[], col: ColumnDef): RowGroup[] {
+  return groups.map((g) => ({
+    ...g,
+    groups: groupRows(g.rows, col).map((s) => ({
+      ...s,
+      key: JSON.stringify([g.value, s.value]),
+    })),
+  }));
+}
+
+export type RowItem =
+  { key: string; row: Row; group?: undefined } | { key: string; group: RowGroup; level: 0 | 1 };
+
+/** Rows in one list with their group headings, so grouped rows scroll as cheaply as plain ones. */
+export function itemsOf(
+  rows: Row[],
+  groups: RowGroup[] | null,
+  collapsed: ReadonlySet<string>,
+  rowId: (row: Row) => string,
+): RowItem[] {
+  if (!groups) return rows.map((row, i) => ({ key: rowId(row) || `#${i}`, row }));
+  const items: RowItem[] = [];
+  const add = (group: RowGroup, level: 0 | 1) => {
+    items.push({ key: `group:${group.key}`, group, level });
+    if (collapsed.has(group.key)) return;
+    if (group.groups) return group.groups.forEach((g) => add(g, 1));
+    // A row can stand in more than one group, so its key names the group too.
+    group.rows.forEach((row, i) =>
+      items.push({ key: `${group.key}:${rowId(row) || `#${i}`}`, row }),
+    );
+  };
+  groups.forEach((g) => add(g, 0));
+  return items;
+}
+
 // --- Totals ---
 
-const NUMBER = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+export const NUMBER = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 
-/** The text under a column. Blank and unreadable cells are left out of everything but the count. */
-export function totalOf(rows: Row[], key: string, how: ColumnAggregate): string {
-  if (how === "count") return NUMBER.format(rows.length);
+/** A total, or null when no row has a number. Only the count includes blank and unreadable cells. */
+export function numberOf(rows: Row[], key: string | null, how: ColumnAggregate): number | null {
+  if (how === "count") return rows.length;
+  if (key === null) return null;
   let n = 0;
   let sum = 0;
   let min = Infinity;
@@ -192,6 +238,11 @@ export function totalOf(rows: Row[], key: string, how: ColumnAggregate): string 
     if (x < min) min = x;
     if (x > max) max = x;
   }
-  if (!n) return "—";
-  return NUMBER.format({ sum, avg: sum / n, min, max }[how]);
+  return n ? { sum, avg: sum / n, min, max }[how] : null;
+}
+
+/** The text under a column. */
+export function totalOf(rows: Row[], key: string, how: ColumnAggregate): string {
+  const total = numberOf(rows, key, how);
+  return total === null ? "—" : NUMBER.format(total);
 }

@@ -1,6 +1,6 @@
 # Component Inventory
 
-**84 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**85 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
 ## controls (10)
 
@@ -62,7 +62,7 @@
 | [Spacing, Radii & Shadows](src/registry/design/spacing-radii-shadows.tsx) | The scales components should pull from, so values stop being invented per component. | spacing, radius, shadow, tokens, design-system |
 | [Typography](src/registry/design/typography.tsx) | Type scale, weights and line heights — plus the case for replacing system-ui with a real typeface. | typography, fonts, scale, design-system |
 
-## App UI (26)
+## App UI (27)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
@@ -91,6 +91,7 @@
 | [Status Donut](src/registry/app/status-donut.tsx) | Records split by status in one donut: the total in the middle, and beside it every status with its count, amount and share. Point at a part to see it alone, press it to pick it. | must-have, versatile, donut, chart, status, dashboard, app |
 | [Stepper — Vertical](src/registry/app/stepper-vertical.tsx) | Vertical wizard where the rail fills between steps and each step's content panel expands in place. | stepper, wizard, vertical, onboarding, app |
 | [Stepper — Horizontal](src/registry/app/stepper.tsx) | Multi-step wizard progress — connector fills on a spring, completed tick scales in. | stepper, wizard, progress, onboarding, checkout, app |
+| [Bar & Line Charts](src/registry/app/table-charts.tsx) | Gustflow's own charts, drawn straight from rows: a line over time, bars divided into parts, and bars on their side for a ranking. Point at a mark for its value, click it to list the rows behind it. | must-have, versatile, chart, bar, line, stacked, dashboard, analytics, app |
 | [Tree View](src/registry/app/tree-view.tsx) | Expandable file tree with connector lines, icons and selection — for file browsers and nav hierarchies. | tree, file-browser, hierarchy, navigation, app |
 
 ## Heroes (2)

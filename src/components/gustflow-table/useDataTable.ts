@@ -219,6 +219,7 @@ export function useDataTable({
   }, [columns, view.order, view.hidden]);
 
   const counted = source ? remote.total : null;
+  const uncounted = !!source && remote.more && counted === null;
   const totals = useMemo(
     () =>
       Object.fromEntries(
@@ -230,13 +231,13 @@ export function useDataTable({
                   key,
                   how === "count" && counted !== null
                     ? counted.toLocaleString("en")
-                    : totalOf(rows, key, how),
+                    : `${totalOf(rows, key, how)}${how === "count" && uncounted ? "+" : ""}`,
                 ],
               ]
             : [],
         ),
       ),
-    [rows, view.totals, counted],
+    [rows, view.totals, counted, uncounted],
   );
 
   // --- Ticks ---

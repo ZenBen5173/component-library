@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   VALUELESS_OPERATORS,
   type FilterRule,
+  type RowTotal,
   type TableQuestion,
   type TableSource,
 } from "./types";
@@ -77,7 +78,7 @@ type Answer = {
   rows: Row[];
   /** How many rows the server has sent, which is where the next page starts. */
   sent: number;
-  total: number | null;
+  total: RowTotal;
   more: boolean;
 };
 
@@ -85,6 +86,27 @@ type Answer = {
 export function addPage(rows: Row[], page: Row[], rowId: (row: Row) => string): Row[] {
   const seen = new Set(rows.map(rowId));
   return [...rows, ...page.filter((r) => !seen.has(rowId(r)))];
+}
+
+/** A total that is still being counted is null until it is there. */
+function useTotal(total: RowTotal): { total: number | null; counting: boolean } {
+  const [counted, setCounted] = useState<{ of: RowTotal; n: number | null } | null>(null);
+  useEffect(() => {
+    if (total === null || typeof total === "number") return;
+    let dropped = false;
+    const done = (n: number | null) => {
+      if (!dropped) setCounted({ of: total, n });
+    };
+    // A connection lost halfway: the rows stay, without their number.
+    total.then(done, () => done(null));
+    return () => {
+      dropped = true;
+    };
+  }, [total]);
+  if (total === null || typeof total === "number") return { total, counting: false };
+  return counted?.of === total
+    ? { total: counted.n, counting: false }
+    : { total: null, counting: true };
 }
 
 /**
@@ -152,7 +174,7 @@ export function useSource(
     const ask = async () => {
       let rows: Row[] = [];
       let sent = 0;
-      let total: number | null = null;
+      let total: RowTotal = null;
       let more = true;
       while (more && (sent === 0 || sent < again)) {
         const page = await read(sent);
@@ -214,11 +236,14 @@ export function useSource(
   };
 
   const shown = current ?? got ?? first;
+  const { total, counting } = useTotal(shown?.total ?? null);
   return {
     rows: shown?.rows ?? data,
     /** Which question the rows on screen answer. */
     shownKey: shown?.key ?? "",
-    total: shown?.total ?? null,
+    /** Null while it is being counted, and when it could not be. */
+    total,
+    counting,
     more: !!shown?.more,
     waiting,
     readAlso,
@@ -230,8 +255,11 @@ export function useSource(
     loadMore: () => {
       if (current?.more) void next(current);
     },
-    /** Every row there is to load, for a download. A string says why it stopped. */
-    loadAll: async (): Promise<Row[] | string> => {
+    /**
+     * Every row there is to load, for a download, with how many the server sent and how many there are
+     * in all. A string says why it stopped.
+     */
+    loadAll: async (): Promise<{ rows: Row[]; sent: number; total: number | null } | string> => {
       let all = current;
       if (!all) return "The list is still loading. Please try again.";
       while (all.more) {
@@ -239,7 +267,8 @@ export function useSource(
         if (typeof step === "string") return step;
         all = step;
       }
-      return all.rows;
+      const total = await Promise.resolve(all.total).catch(() => null);
+      return { rows: all.rows, sent: all.sent, total };
     },
   };
 }

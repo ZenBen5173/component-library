@@ -219,7 +219,10 @@ export function itemsOf(
 
 // --- Totals ---
 
-export const NUMBER = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+let number: Intl.NumberFormat | undefined;
+/** Made at the first number, because making one holds up a phone while the page opens. */
+export const writeNumber = (n: number) =>
+  (number ??= new Intl.NumberFormat("en", { maximumFractionDigits: 2 })).format(n);
 
 /** A total, or null when no row has a number. Only the count includes blank and unreadable cells. */
 export function numberOf(rows: Row[], key: string | null, how: ColumnAggregate): number | null {
@@ -245,5 +248,5 @@ export function numberOf(rows: Row[], key: string | null, how: ColumnAggregate):
 /** The text under a column. */
 export function totalOf(rows: Row[], key: string, how: ColumnAggregate): string {
   const total = numberOf(rows, key, how);
-  return total === null ? "—" : NUMBER.format(total);
+  return total === null ? "—" : writeNumber(total);
 }

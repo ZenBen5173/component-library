@@ -12,8 +12,6 @@ const MOST_CHOICES = 100;
 const GIVEN = new WeakMap<Row, Row>();
 export const givenRow = (row: Row): Row => GIVEN.get(row) ?? row;
 
-const compare = new Intl.Collator("en", { numeric: true }).compare;
-
 /** The choices of a column that became a select, from the rows that are here. */
 function choicesOf(rows: Row[], key: string): ColumnDef["options"] {
   const found = new Set<string>();
@@ -21,7 +19,9 @@ function choicesOf(rows: Row[], key: string): ColumnDef["options"] {
     for (const v of [row[key]].flat()) if (!isBlank(v)) found.add(toString(v));
     if (found.size > MOST_CHOICES) return undefined;
   }
-  return [...found].sort(compare).map((value) => ({ value, label: value }));
+  return [...found]
+    .sort(new Intl.Collator("en", { numeric: true }).compare)
+    .map((value) => ({ value, label: value }));
 }
 
 type PageParts = Pick<
@@ -183,10 +183,14 @@ export async function previewType(
   ]);
   if (!filled.ok) return filled;
   if (unfit && !unfit.ok) return unfit;
+  const [filledTotal, unfitTotal] = await Promise.all([filled.total, unfit?.total ?? null]);
+  // Fewer than there are would read as "all of them fit".
+  if ((filled.more && filledTotal === null) || (unfit?.more && unfitTotal === null))
+    return { ok: false, message: "The values could not be counted. Please try again." };
   return {
     ok: true,
-    filled: filled.total ?? filled.rows.length,
-    unfit: unfit ? (unfit.total ?? unfit.rows.length) : 0,
+    filled: filledTotal ?? filled.rows.length,
+    unfit: unfitTotal ?? unfit?.rows.length ?? 0,
     examples: [...new Set((unfit?.rows ?? []).map((row) => toString(givenRow(row)[key])))].slice(
       0,
       EXAMPLES,

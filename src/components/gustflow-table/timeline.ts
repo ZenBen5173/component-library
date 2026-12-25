@@ -1,5 +1,5 @@
 import { type DateColumn, dayOf, daysBetween, windowOf } from "./dates";
-import { NUMBER, type Row } from "./rows";
+import { writeNumber, type Row } from "./rows";
 import type { Scale } from "./types";
 
 /** Where the bars of a timeline go (ADR 0075). Plain functions, so the packing can be tested by itself. */
@@ -148,5 +148,5 @@ export function pack(bars: Placed[], gap = 6): Placed[][] {
 export function inWords(value: unknown, isNumber: boolean, asText: (v: unknown) => string): string {
   if (value == null || value === "") return "";
   const n = isNumber ? Number(value) : NaN;
-  return Number.isFinite(n) ? NUMBER.format(n) : asText(value);
+  return Number.isFinite(n) ? writeNumber(n) : asText(value);
 }

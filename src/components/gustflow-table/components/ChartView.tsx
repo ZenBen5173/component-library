@@ -11,7 +11,7 @@ import { ChartTip } from "@/components/ui/chart-tip";
 import { Donut, type DonutPart } from "@/components/ui/donut";
 import { cn } from "@/lib/utils";
 import { axisOf, chartOf, measureName, OTHER, rulesFor, type ChartData, type Mark } from "../chart";
-import { NUMBER, type Row } from "../rows";
+import { writeNumber, type Row } from "../rows";
 import type { ChartView as Asked, ColumnDef, FilterRule } from "../types";
 import { ListView, type CardDef } from "./Views";
 
@@ -19,7 +19,7 @@ const HEIGHT = 320;
 const TOP = 22;
 const BOTTOM = 30;
 const SHORT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const said = (n: number | null) => (n === null ? "No value" : NUMBER.format(n));
+const said = (n: number | null) => (n === null ? "No value" : writeNumber(n));
 const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"}`;
 
 /** Gold when nothing divides the chart; else one color each, always in the same order. */
@@ -198,8 +198,8 @@ function Upright({ data, whole, over, onOver, onPick, title, line }: Drawn & { l
                 textAnchor="middle"
                 className="fill-foreground text-[11px] tabular-nums"
               >
-                {NUMBER.format(m.amount).length * 7 < band - 8
-                  ? NUMBER.format(m.amount)
+                {writeNumber(m.amount).length * 7 < band - 8
+                  ? writeNumber(m.amount)
                   : SHORT.format(m.amount)}
               </text>
             ),

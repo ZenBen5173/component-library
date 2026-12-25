@@ -10,6 +10,7 @@ import type {
   TableSource,
   TableView,
 } from "./types";
+import { holdsMoments } from "./columnTypes";
 import { useSource } from "./useSource";
 import { useOwn } from "./draftStore";
 import { change, fullOrder, same, type Draft } from "./view";
@@ -169,6 +170,11 @@ export function useDataTable({
     const form = search || used.has(c.key) ? formOf(c) : null;
     return form ? [[c.key, form]] : [];
   });
+  // The server cannot know where this person is, nor which dates are shown as moments.
+  const clock = {
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    keys: columns.filter(holdsMoments).map((c) => c.key),
+  };
   const question = {
     search,
     ...view,
@@ -176,6 +182,7 @@ export function useDataTable({
     groupBy,
     subGroup,
     ...asked,
+    clock,
     ...(forms.length && { as: Object.fromEntries(forms) }),
   };
   const remote = useSource(source, data, question, rowId);

@@ -1,4 +1,4 @@
-import { daysBetween, dayIn, nextStep, stepEnd, stepName, stepOf } from "./dates";
+import { type DateColumn, daysBetween, dayOf, nextStep, stepEnd, stepName, stepOf } from "./dates";
 import { DATED, groupRows, NO_VALUE, numberOf, type Row } from "./rows";
 import {
   STEPS,
@@ -38,11 +38,11 @@ export type ChartData = {
 const isDated = (c: ColumnDef) => DATED.has(c.type);
 
 /** A date column's rows by step, with the empty steps between them. */
-function stepped(rows: Row[], key: string, chosen: Step) {
+function stepped(rows: Row[], x: DateColumn, chosen: Step) {
   const days = new Map<string, Row[]>();
   const none: Row[] = [];
   for (const row of rows) {
-    const day = dayIn(row[key]);
+    const day = dayOf(row, x);
     if (!day) none.push(row);
     else (days.get(day) ?? days.set(day, []).get(day)!).push(row);
   }
@@ -103,7 +103,7 @@ export function chartOf(
   const size = (g: { rows: Row[] }) => Math.abs(amount(g.rows) ?? 0);
   const adds = view.how === "count" || view.how === "sum";
   const dated = isDated(x);
-  const steps = dated ? stepped(rows, x.key, view.step) : null;
+  const steps = dated ? stepped(rows, x, view.step) : null;
   let groups: { value: string; label: string; rows: Row[] }[] = steps?.groups ?? groupRows(rows, x);
   // Choices keep the order they are listed in. Other values stand from most to least.
   if (!dated && !x.options?.length && x.type !== "checkbox" && x.type !== "boolean")

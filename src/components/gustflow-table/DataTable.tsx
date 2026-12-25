@@ -85,7 +85,7 @@ const DEFAULT_CHART: ChartSettings = {
   split: null,
 };
 /** A calendar or timeline draws at most this many rows of a long list by itself; the rest come with a click. */
-const MOST_IN_CALENDAR = 1000;
+const MOST_IN_CALENDAR = 900;
 /** A chart of a longer list waits for a click: each drawing counts against the person's read limit. */
 const CHART_BY_ITSELF = 3000;
 /** The most rows a list gives, as MOST_ROWS on the server. */
@@ -325,6 +325,7 @@ export function DataTable({
       const before = { op: "on_or_before" as const, value: to };
       if (!end)
         return {
+          many: true,
           also: [
             { id: "to", key: start.key, ...before },
             { id: "from", key: start.key, ...after },
@@ -336,6 +337,7 @@ export function DataTable({
       const ends = { group: { id: "after", op: "or" as const } };
       const known = { group: { id: "start", op: "or" as const } };
       return {
+        many: true,
         also: [
           { id: "to", key: start.key, ...before, ...starts },
           { id: "end-to", key: end.key, ...before, ...starts },
@@ -350,6 +352,7 @@ export function DataTable({
     if (layout !== "calendar" || !day || !date) return {};
     const { from, to } = aroundDays(calendarOf(day, v.scale === "week" ? "week" : "month"));
     return {
+      many: true,
       also: [
         { id: "from", key: date.key, op: "on_or_after" as const, value: from },
         { id: "to", key: date.key, op: "on_or_before" as const, value: to },

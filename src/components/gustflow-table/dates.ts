@@ -14,7 +14,7 @@ import {
   startOfWeek,
   startOfYear,
 } from "date-fns";
-import { toLocalDate } from "./columnTypes";
+import { cellDate, holdsMoments, toLocalDate } from "./columnTypes";
 import type { Scale, Step } from "./types";
 
 /**
@@ -40,18 +40,10 @@ export const dayIn = (value: unknown): string | null => {
   // Other years are typing mistakes, and the far ones have no weeks or months to draw.
   return d && d.getFullYear() >= 1000 && d.getFullYear() <= 9999 ? dayKey(d) : null;
 };
-const MOMENT = /^.{10}T(?!00:00:00(\.0+)?(Z|[+-]00:?00)$).{5,20}(Z|[+-]\d\d:?\d\d)$/;
-export type DateColumn = { key: string; type: string };
-/**
- * The day of a row's date, as the table's own cell says it: a `date` is the day that is written, and
- * another kind is a moment, such as 2026-12-24T23:30:00Z, on the day it was where this person is.
- * Midnight in UTC is how some lists write a plain day.
- */
-export const dayOf = (row: Record<string, unknown>, col: DateColumn): string | null => {
-  const value = row[col.key];
-  const moment = col.type !== "date" && typeof value === "string" && MOMENT.test(value);
-  return dayIn(moment ? new Date(value) : value);
-};
+export type DateColumn = { key: string; type: string; moment?: boolean };
+/** The day of a row's date, as the table's own cell says it. */
+export const dayOf = (row: Record<string, unknown>, col: DateColumn): string | null =>
+  dayIn(holdsMoments(col) ? cellDate(row[col.key], col) : row[col.key]);
 const dateOf = (day: string) => toLocalDate(day)!;
 /** The day, or the nearest that four digits of a year can write, as days are compared as text. */
 const near = (at: Date) =>

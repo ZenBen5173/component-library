@@ -269,6 +269,24 @@ export function toLocalDate(value: unknown): Date | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
+const MOMENT = /^.{10}T(?!00:00:00(\.0+)?(Z|[+-]00:?00)$).{5,20}(Z|[+-]\d\d:?\d\d)$/;
+export type DateColumn = { type: string; moment?: boolean };
+/** Whether this column holds moments, such as 2026-12-24T23:30:00Z, and not plain days. */
+export const holdsMoments = (col: DateColumn) =>
+  col.type === "created_time" || col.type === "last_edited_time" || !!col.moment;
+/**
+ * The date of a cell, as the table shows it: a plain day is the day that is written, and a moment is on
+ * the day it was where this person is. Midnight in UTC is how some lists write a plain day.
+ */
+export function cellDate(value: unknown, col: DateColumn): Date | undefined {
+  if (typeof value !== "string" || !holdsMoments(col) || !MOMENT.test(value))
+    return toLocalDate(value);
+  const at = new Date(value);
+  return Number.isNaN(at.getTime())
+    ? undefined
+    : new Date(at.getFullYear(), at.getMonth(), at.getDate());
+}
+
 /** What a date cell commits: the plain shape the column already held. */
 function toDateValue(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -296,6 +314,7 @@ export function makeMatcher(
   op: FilterOperator,
   filterValue: string | string[],
   type: string = "text",
+  moment = false,
 ): (cellValue: unknown) => boolean {
   // Presence and state ignore the value entirely.
   switch (op) {
@@ -320,19 +339,18 @@ export function makeMatcher(
   const dated = type === "date" || type === "created_time" || type === "last_edited_time";
 
   if (numeric || dated) {
-    // Dates compare by the day they name: a moment on the 1st is not after the 1st.
+    // Dates compare by the day the cell shows: a moment on the 1st is not after the 1st.
+    const dayOf = (v: unknown) => cellDate(v, { type, moment })?.getTime() ?? NaN;
     const target = numeric ? Number(wanted) : (toLocalDate(wanted)?.getTime() ?? NaN);
     if (!Number.isFinite(target)) return () => false;
     // A blank cell is not 0, and not a date: it matches no comparison.
-    const valueOf = numeric
-      ? (v: unknown) => (v == null || v === "" ? NaN : Number(v))
-      : (v: unknown) => toLocalDate(v)?.getTime() ?? NaN;
+    const valueOf = numeric ? (v: unknown) => (v == null || v === "" ? NaN : Number(v)) : dayOf;
 
     switch (op) {
       case "is":
-        return dated ? (v) => sameDay(v, wanted) : (v) => valueOf(v) === target;
+        return (v) => valueOf(v) === target;
       case "is_not":
-        return dated ? (v) => !sameDay(v, wanted) : (v) => valueOf(v) !== target;
+        return (v) => valueOf(v) !== target;
       case "gt":
       case "after":
         return (v) => valueOf(v) > target;
@@ -381,18 +399,6 @@ export function makeMatcher(
     default:
       return (v) => text(v).includes(wanted);
   }
-}
-
-/** Dates compare by the day they name, not the millisecond. */
-function sameDay(a: unknown, b: string): boolean {
-  const da = toLocalDate(a);
-  const db = toLocalDate(b);
-  if (!da || !db) return false;
-  return (
-    da.getFullYear() === db.getFullYear() &&
-    da.getMonth() === db.getMonth() &&
-    da.getDate() === db.getDate()
-  );
 }
 
 function textContains(v: unknown, f: string | string[]): boolean {

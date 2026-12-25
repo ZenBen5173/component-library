@@ -251,6 +251,8 @@ export interface ColumnDef {
   key: string;
   label: string;
   type: ColumnType;
+  /** A `date` that holds moments, drawn by a renderCell: it then counts on the day it was for this person. */
+  moment?: boolean;
   editable?: boolean;
   options?: SelectOption[];
   sortable?: boolean;
@@ -473,6 +475,10 @@ export type TableQuestion = Pick<TableView, "sort" | "rules" | "conjunction" | "
   also?: FilterRule[];
   /** Only these columns are needed, so more rows come at a time: a chart. */
   only?: string[];
+  /** More rows at a time, for a calendar or timeline, which shows all of its time at once. */
+  many?: boolean;
+  /** Where this person is, and the columns that hold moments: a filter means that person's days there. */
+  clock?: { zone: string; keys: string[] };
 };
 export type SourcePage =
   | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: number | null }

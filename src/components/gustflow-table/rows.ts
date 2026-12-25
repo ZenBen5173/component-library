@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import {
+  cellDate,
   COLUMN_TYPE_REGISTRY,
   compareValues,
   makeMatcher,
@@ -63,7 +64,7 @@ export function filterTest(
     const col = byKey.get(rule.key);
     // A rule still being filled in is left out: under "or" it would match everything.
     if (!col || (!VALUELESS_OPERATORS.includes(rule.op) && !rule.value.length)) continue;
-    const matches = makeMatcher(rule.op, rule.value, col.type);
+    const matches = makeMatcher(rule.op, rule.value, col.type, col.moment);
     const test: RowTest = (row) => matches(row[rule.key]);
     if (!rule.group) {
       units.push(test);
@@ -135,7 +136,7 @@ export const DATED = new Set(["date", "created_time", "last_edited_time"]);
 /** The groups one cell belongs to: a row with three goods stands under each of them. */
 export function groupValues(col: ColumnDef, value: unknown): string[] {
   if (DATED.has(col.type)) {
-    const day = toLocalDate(value);
+    const day = cellDate(value, col);
     return [day ? format(day, "yyyy-MM-dd") : NO_VALUE];
   }
   if (col.type === "checkbox" || col.type === "boolean") return [value ? "Yes" : "No"];

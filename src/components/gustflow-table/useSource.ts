@@ -17,12 +17,18 @@ const FAILED = "The list could not be loaded. Check your connection and try agai
 
 /** The question without lines still being filled in, so opening an empty filter asks nothing. */
 export function askedOf(q: TableQuestion): TableQuestion {
+  const rules = q.rules.filter(
+    (r) => VALUELESS_OPERATORS.includes(r.op) || String([r.value].flat()[0] ?? "").trim(),
+  );
+  // Whose days are meant matters only to a line that names one.
+  const days = new Set(
+    [...rules, ...(q.also ?? [])].flatMap((r) => (VALUELESS_OPERATORS.includes(r.op) ? [] : r.key)),
+  );
+  const moments = q.clock?.keys.filter((key) => days.has(key)).sort() ?? [];
   return {
     search: q.search,
     sort: q.sort,
-    rules: q.rules.filter(
-      (r) => VALUELESS_OPERATORS.includes(r.op) || String([r.value].flat()[0] ?? "").trim(),
-    ),
+    rules,
     conjunction: q.conjunction,
     groupBy: q.groupBy,
     ...(q.as && { as: q.as }),
@@ -30,12 +36,25 @@ export function askedOf(q: TableQuestion): TableQuestion {
     ...(q.groupBy && q.subGroup && { subGroup: q.subGroup }),
     ...(q.also?.length && { also: q.also }),
     ...(q.only && { only: q.only }),
+    ...(q.many && { many: true }),
+    ...(moments.length && { clock: { zone: q.clock!.zone, keys: moments } }),
   };
 }
 
 /** Two questions with the same answer have the same key: which line was written first says nothing. */
 export const keyOf = (q: TableQuestion): string => {
-  const { search, sort, rules, conjunction, groupBy, as = {}, subGroup, also, only } = askedOf(q);
+  const {
+    search,
+    sort,
+    rules,
+    conjunction,
+    groupBy,
+    as = {},
+    subGroup,
+    also,
+    only,
+    clock,
+  } = askedOf(q);
   const types = Object.entries(as).sort(([a], [b]) => (a < b ? -1 : 1));
   return JSON.stringify([
     search,
@@ -47,6 +66,7 @@ export const keyOf = (q: TableQuestion): string => {
     ...(subGroup || also || only
       ? [{ subGroup, also: also?.map((r) => [r.key, r.op, r.value, r.group?.id]), only }]
       : []),
+    ...(clock ? [clock] : []),
   ]);
 };
 
@@ -180,8 +200,11 @@ export function useSource(
   const readAlso = async (also: FilterRule[]): Promise<{ rows: Row[]; more: boolean } | string> => {
     try {
       const page = await source!.read({
-        ...askedOf({ ...question, only: undefined }),
-        also: [...(question.also ?? []), ...also],
+        ...askedOf({
+          ...question,
+          only: undefined,
+          also: [...(question.also ?? []), ...also],
+        }),
         offset: 0,
       });
       return page.ok ? page : page.message;

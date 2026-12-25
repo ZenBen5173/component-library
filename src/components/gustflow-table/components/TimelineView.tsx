@@ -5,7 +5,17 @@
  * do not overlap share a line, and each group is a band of its own. It shows one stretch of time that
  * fits the screen, so nothing scrolls sideways.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight } from "lucide-react";
 import { ChartTip } from "@/components/ui/chart-tip";
@@ -59,6 +69,134 @@ type Band = {
 };
 
 const rowsText = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "row" : "rows"}`;
+
+const datesOf = ({ start, end }: Bar) =>
+  start === end
+    ? nameDay(start, "d MMM yyyy")
+    : `${nameDay(start, "d MMM yyyy")} to ${nameDay(end, "d MMM yyyy")}`;
+
+type TipHandle = {
+  point: (id: string, el: HTMLElement) => void;
+  hide: () => void;
+  /** The timeline scrolled: the box goes along with a bar that has the focus, or closes. */
+  follow: (box: HTMLElement, headHeight: number) => void;
+};
+
+/** The box of the bar that is pointed at. It keeps this to itself, so pointing never draws the bars again. */
+function BarTip({
+  ref,
+  frame,
+  bars,
+  rowId,
+  columns,
+  titleKey,
+  nameOf,
+}: {
+  ref: Ref<TipHandle>;
+  frame: RefObject<HTMLDivElement | null>;
+  bars: Bar[];
+  rowId: (r: Row) => string;
+  columns: ColumnDef[];
+  titleKey?: string;
+  nameOf: (r: Row) => string;
+}) {
+  const tipId = useId();
+  /** The bar with its box open, and where that box stands. */
+  const [tip, setTip] = useState<{
+    id: string;
+    el: HTMLElement;
+    x: number;
+    y: number;
+    under: number;
+    above: number;
+  } | null>(null);
+  // It waits a moment before it goes, so on the way to the next bar the same box moves along.
+  const [leaving, setLeaving] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const open = tip !== null;
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setTip(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  // Looked up each time: the row may have changed, or gone, under the mouse.
+  const pointed = tip && bars.find((bar) => rowId(bar.row) === tip.id);
+  const described = pointed ? tip.el : null;
+  useEffect(() => {
+    if (!described) return;
+    described.setAttribute("aria-describedby", tipId);
+    return () => described.removeAttribute("aria-describedby");
+  }, [described, tipId]);
+
+  const point = (id: string, el: HTMLElement) => {
+    clearTimeout(timer.current);
+    setLeaving(false);
+    const outer = frame.current!.getBoundingClientRect();
+    const at = el.getBoundingClientRect();
+    setTip({
+      id,
+      el,
+      x: at.left - outer.left + at.width / 2,
+      y: at.top - outer.top,
+      under: at.bottom - outer.top,
+      above: outer.top - APP_BAR,
+    });
+  };
+  useImperativeHandle(ref, () => ({
+    point,
+    hide: () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        setLeaving(true);
+        timer.current = setTimeout(() => setTip(null), 120);
+      }, 60);
+    },
+    follow: (box, headHeight) => {
+      if (!tip) return;
+      // Going from bar to bar with the keyboard scrolls too: there the box stays with its bar,
+      // for as long as that is on screen.
+      const bar = document.activeElement;
+      const area = box.getBoundingClientRect();
+      const at = bar?.getBoundingClientRect();
+      const seen = at && at.top >= area.top + headHeight && at.bottom <= area.bottom;
+      if (
+        seen &&
+        bar instanceof HTMLElement &&
+        bar.dataset.rowId === tip.id &&
+        bar.matches(":focus-visible")
+      )
+        point(tip.id, bar);
+      else setTip(null);
+    },
+  }));
+
+  if (!pointed) return null;
+  return (
+    <ChartTip
+      id={tipId}
+      x={tip.x}
+      y={tip.y}
+      above={tip.above}
+      under={tip.under}
+      glide
+      className={cn(
+        "max-w-80 rounded-md border border-border bg-popover px-3 py-2 text-popover-foreground shadow-md",
+        leaving && "opacity-0",
+      )}
+    >
+      <p className="text-sm font-semibold">{nameOf(pointed.row)}</p>
+      <p className="mb-1.5 text-xs text-muted-foreground">{datesOf(pointed)}</p>
+      <Fields
+        cols={columns
+          .filter((c) => c.type !== "actions" && c.type !== "button" && c.key !== titleKey)
+          .slice(0, LISTED)}
+        row={pointed.row}
+      />
+    </ChartTip>
+  );
+}
 
 export function TimelineView({
   rows,
@@ -116,7 +254,6 @@ export function TimelineView({
   failed?: boolean;
 }) {
   const frame = useRef<HTMLDivElement>(null);
-  const tipId = useId();
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -254,48 +391,9 @@ export function TimelineView({
   const height = Math.max(3, count) * LINE;
   useGlide(box, content, { bands, frame: time, height, drawn: `${top} ${bottom}` });
 
-  /** The bar with its box open, and where that box stands. */
-  const [tip, setTip] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    under: number;
-    above: number;
-  } | null>(null);
-  // It waits a moment before it goes, so on the way to the next bar the same box moves along.
-  const [leaving, setLeaving] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const hide = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setLeaving(true);
-      timer.current = setTimeout(() => setTip(null), 120);
-    }, 60);
-  };
-  const open = tip !== null;
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setTip(null);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open]);
-  const point = (id: string, el: HTMLElement) => {
-    clearTimeout(timer.current);
-    setLeaving(false);
-    const outer = frame.current!.getBoundingClientRect();
-    const at = el.getBoundingClientRect();
-    setTip({
-      id,
-      x: at.left - outer.left + at.width / 2,
-      y: at.top - outer.top,
-      under: at.bottom - outer.top,
-      above: outer.top - APP_BAR,
-    });
-  };
-
-  // Looked up each time: the row may have changed, or gone, under the mouse.
-  const pointed = tip && here.find((bar) => rowId(bar.row) === tip.id);
+  const tip = useRef<TipHandle>(null);
+  const point = (id: string, el: HTMLElement) => tip.current?.point(id, el);
+  const hide = () => tip.current?.hide();
 
   const at = (d: string) => xOfDay(time, d);
   const starts = useMemo(() => columnsOf(shown, scale), [shown, scale]);
@@ -332,11 +430,6 @@ export function TimelineView({
         />
       </span>
     );
-  const datesOf = ({ start, end }: Bar) =>
-    start === end
-      ? nameDay(start, "d MMM yyyy")
-      : `${nameDay(start, "d MMM yyyy")} to ${nameDay(end, "d MMM yyyy")}`;
-
   const statusColor = (r: Row) => {
     const value = colorCol ? toString(r[colorCol.key]) : "";
     if (!value) return "bg-gold-solid";
@@ -383,7 +476,6 @@ export function TimelineView({
           e.currentTarget.matches(":focus-visible") && point(rowId(bar.row), e.currentTarget)
         }
         onBlur={hide}
-        aria-describedby={tip?.id === rowId(bar.row) ? tipId : undefined}
         aria-label={`${[...new Set([nameOf(bar.row), ...words])].join(", ")}: ${datesOf(bar)}`}
         style={{
           left: bar.from,
@@ -496,23 +588,7 @@ export function TimelineView({
       <div ref={frame} className="relative">
         <div
           ref={box}
-          onScroll={() => {
-            if (!tip) return;
-            // Going from bar to bar with the keyboard scrolls too: there the box stays with its bar,
-            // for as long as that is on screen.
-            const bar = document.activeElement;
-            const area = box.current!.getBoundingClientRect();
-            const at = bar?.getBoundingClientRect();
-            const seen = at && at.top >= area.top + headHeight && at.bottom <= area.bottom;
-            if (
-              seen &&
-              bar instanceof HTMLElement &&
-              bar.dataset.rowId === tip.id &&
-              bar.matches(":focus-visible")
-            )
-              point(tip.id, bar);
-            else setTip(null);
-          }}
+          onScroll={() => tip.current?.follow(box.current!, headHeight)}
           className="overflow-x-hidden overflow-y-auto rounded-lg [overflow-anchor:none] [scrollbar-gutter:stable] border border-border bg-card"
           // The room of the scrollbar is always kept, as bars would jump when it comes or goes. The
           // ground of the days goes on behind it.
@@ -640,31 +716,15 @@ export function TimelineView({
               })}
           </div>
         </div>
-        {tip && pointed && (
-          <ChartTip
-            id={tipId}
-            x={tip.x}
-            y={tip.y}
-            above={tip.above}
-            under={tip.under}
-            glide
-            className={cn(
-              "max-w-80 rounded-md border border-border bg-popover px-3 py-2 text-popover-foreground shadow-md",
-              leaving && "opacity-0",
-            )}
-          >
-            <p className="text-sm font-semibold">{nameOf(pointed.row)}</p>
-            <p className="mb-1.5 text-xs text-muted-foreground">{datesOf(pointed)}</p>
-            <Fields
-              cols={columns
-                .filter(
-                  (c) => c.type !== "actions" && c.type !== "button" && c.key !== titleCol?.key,
-                )
-                .slice(0, LISTED)}
-              row={pointed.row}
-            />
-          </ChartTip>
-        )}
+        <BarTip
+          ref={tip}
+          frame={frame}
+          bars={here}
+          rowId={rowId}
+          columns={columns}
+          titleKey={titleCol?.key}
+          nameOf={nameOf}
+        />
       </div>
       {(undated > 0 || more) && (
         <p className="mt-2 px-1 text-xs text-muted-foreground">

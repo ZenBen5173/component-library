@@ -8,6 +8,7 @@
  * @note Every part of this is redistributable — the sidebar, tabs and theme toggle were swapped off Animate UI and skiper so the page could ship. Composed from the library rather than hand-written: Data Table for the table view, Kanban for the board, Tree View for nested lists, animated Lucide icons driven by row hover, Number Flow and Sparkline for the stat strip. The full drag-and-resize calendar is a server component so it cannot nest in a client shell — but that wrapper only awaits static mocks, so the Calendar tab drives its providers directly and gets the full month/week/day/agenda calendar with drag and resize. Deliberately light on cards: the stat strip and task list are flush rules rather than boxes.
  * @source src/components/ui/sidebar.tsx
  * @source src/components/ui/living-charts.tsx
+ * @source src/components/ui/donut.tsx
  * @source src/components/ui/water-ripples.tsx
  * @source src/components/gustflow-table/DataTable.tsx
  * @source src/components/kibo-ui/kanban/index.tsx
@@ -51,9 +52,9 @@ import {
 import Breadcrumb from "@/components/smoothui/breadcrumb";
 import {
   BreathingBars,
-  SheenRing,
   SweepSparkline,
 } from "@/components/ui/living-charts";
+import { Donut } from "@/components/ui/donut";
 import { WaterRipples } from "@/components/ui/water-ripples";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { DataTable } from "@/components/gustflow-table/DataTable";
@@ -121,10 +122,10 @@ const LISTS = [
  */
 /** The same four figures, read as one workload split rather than four tiles. */
 const BREAKDOWN = [
-  { label: "Overdue", value: 1, tint: "var(--color-red-500)" },
-  { label: "Due today", value: 3, tint: "var(--color-amber-500)" },
-  { label: "This week", value: 6, tint: "var(--color-indigo-500)" },
-  { label: "Done", value: 12, tint: "var(--color-emerald-500)" },
+  { key: "overdue", label: "Overdue", value: 1, color: "var(--color-red-500)" },
+  { key: "today", label: "Due today", value: 3, color: "var(--color-amber-500)" },
+  { key: "week", label: "This week", value: 6, color: "var(--color-indigo-500)" },
+  { key: "done", label: "Done", value: 12, color: "var(--color-emerald-500)" },
 ];
 
 /** Space freed by collapsing the tiles pays for context they never had. */
@@ -957,23 +958,16 @@ export default function AppShell() {
                   ease: EASE.expressive,
                   delay: 0.1,
                 }}
-                className="mt-5 grid gap-4 lg:grid-cols-3"
+                className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]"
               >
-                <div className="rounded-lg border border-border bg-card/70 p-4 backdrop-blur-md">
+                <div className="md:max-xl:col-span-2 rounded-lg border border-border bg-card/70 p-4 backdrop-blur-md">
                   <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
                     Workload
                   </p>
-                  <SheenRing
-                    className="mt-3"
-                    size={118}
-                    stroke={13}
-                    segments={BREAKDOWN}
-                    centre={
-                      <p className="font-display text-2xl font-semibold tabular-nums">
-                        22
-                      </p>
-                    }
-                    caption="tasks"
+                  <Donut
+                    parts={BREAKDOWN}
+                    title="Workload"
+                    name="tasks"
                   />
                 </div>
 
@@ -985,18 +979,18 @@ export default function AppShell() {
                     <p className="text-xs font-medium text-emerald-500">+18%</p>
                   </div>
                   <BreathingBars
-                    className="mt-3"
+                    className="mt-3 xl:[&>div:first-child]:h-52"
                     data={COMPLETED}
                     labels={DAYS}
                     tint="var(--color-emerald-500)"
                   />
                 </div>
 
-                <div className="rounded-lg border border-border bg-card/70 p-4 backdrop-blur-md">
+                <div className="flex flex-col rounded-lg border border-border bg-card/70 p-4 backdrop-blur-md">
                   <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
                     By list
                   </p>
-                  <ul className="mt-4 space-y-3.5">
+                  <ul className="mt-4 flex flex-1 flex-col justify-around gap-3.5">
                     {BY_LIST.map((row) => (
                       <li key={row.label} className="flex items-center gap-3">
                         <span className="w-16 shrink-0 text-xs text-muted-foreground">

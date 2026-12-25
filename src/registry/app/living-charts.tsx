@@ -2,9 +2,10 @@
 
 /**
  * @name Living Charts
- * @description Fixed figures that never sit still — a light travelling the line, a drifting gradient under it, bars caught by a sweeping shimmer, and a ring with a rotating sheen.
+ * @description Fixed figures that never sit still — a light travelling the line, a drifting gradient under it, bars that breathe in a wave, and beside them Gustflow's donut, which holds still.
  * @tags chart, data, analytics, dashboard, animated, hover, must-have, app
  * @height 760
+ * @source src/components/ui/donut.tsx
  * @note The data is static and never changes — the motion is entirely in how it is drawn, which is the point. Live Charts is the other case, where the numbers themselves stream. Everything loops through `motion`, so the gallery's reduced-motion toggle stops all of it; nothing here is on a rAF loop of its own.
  */
 import { useId, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Donut, type DonutPart } from "@/components/ui/donut";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE, SPRING } from "@/lib/motion";
 
@@ -26,11 +28,11 @@ const TILES = [
   { label: "Signups", value: "1,204", tone: "text-emerald-500", trend: [20, 26, 31, 29, 42, 48, 60, 66] },
 ];
 
-const CHANNELS = [
-  { label: "Direct", value: 44, tint: "var(--chart-1)" },
-  { label: "Search", value: 28, tint: "var(--chart-2)" },
-  { label: "Social", value: 18, tint: "var(--chart-3)" },
-  { label: "Email", value: 10, tint: "var(--chart-4)" },
+const CHANNELS: DonutPart[] = [
+  { key: "direct", label: "Direct", value: 3705, color: "var(--series-1)" },
+  { key: "search", label: "Search", value: 2358, color: "var(--series-2)" },
+  { key: "social", label: "Social", value: 1515, color: "var(--series-3)" },
+  { key: "email", label: "Email", value: 842, color: "var(--series-4)" },
 ];
 
 const W = 620;
@@ -321,12 +323,12 @@ function SparkTiles() {
 
 function BarChart() {
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="flex flex-col rounded-lg border border-border bg-card p-4">
       <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
         Weekly volume
       </p>
       <TooltipProvider delayDuration={80}>
-        <div className="mt-4 flex h-32 items-end gap-2">
+        <div className="mt-4 flex h-32 items-end gap-2 md:h-auto md:flex-1">
           {REVENUE.map((v, i) => (
             // h-full matters: `items-end` shrinks the column to its content, and
             // a percentage height inside a zero-height parent resolves to zero —
@@ -373,89 +375,6 @@ function BarChart() {
   );
 }
 
-function SheenRing() {
-  const size = 132;
-  const stroke = 14;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
-
-  return (
-    <div className="flex items-center gap-5 rounded-lg border border-border bg-card p-4">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
-        {/* The whole ring turns. Opacity alone read as static — nothing was
-            actually moving, which is what made it look dead. */}
-        <motion.div
-          className="absolute inset-0"
-          animate={{ rotate: 360 }}
-          transition={{ duration: 26, ease: "linear", repeat: Infinity }}
-        >
-          <svg width={size} height={size} className="-rotate-90" aria-hidden>
-            {CHANNELS.map((seg, i) => {
-              const len = (seg.value / 100) * c;
-              const dash = `${len - 4} ${c - len + 4}`;
-              const el = (
-                <motion.circle
-                  key={seg.label}
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={r}
-                  fill="none"
-                  stroke={seg.tint}
-                  strokeDasharray={dash}
-                  strokeDashoffset={-offset}
-                  strokeLinecap="round"
-                  animate={{ strokeWidth: [stroke - 2, stroke + 2, stroke - 2] }}
-                  transition={{
-                    duration: 3.4,
-                    ease: "easeInOut",
-                    repeat: Infinity,
-                    delay: i * 0.35,
-                  }}
-                />
-              );
-              offset += len;
-              return el;
-            })}
-          </svg>
-        </motion.div>
-
-        <div className="absolute inset-0 grid place-items-center">
-          <motion.span
-            className="font-display text-xl font-semibold tabular-nums"
-            animate={{ opacity: [0.75, 1, 0.75] }}
-            transition={{ duration: 3.4, ease: "easeInOut", repeat: Infinity }}
-          >
-            44%
-          </motion.span>
-        </div>
-      </div>
-
-      <ul className="min-w-0 flex-1 space-y-2">
-        {CHANNELS.map((seg, i) => (
-          <li key={seg.label} className="flex items-center gap-2 text-xs">
-            <motion.span
-              className="size-2 shrink-0 rounded-full"
-              style={{ background: seg.tint }}
-              animate={{ scale: [1, 1.45, 1], opacity: [0.55, 1, 0.55] }}
-              transition={{
-                duration: 3.4,
-                ease: "easeInOut",
-                repeat: Infinity,
-                delay: i * 0.35,
-              }}
-            />
-            <span className="flex-1 truncate text-muted-foreground">
-              {seg.label}
-            </span>
-            <span className="tabular-nums">{seg.value}%</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export default function LivingCharts() {
   return (
     <div className="min-h-[760px] bg-background p-8">
@@ -467,9 +386,18 @@ export default function LivingCharts() {
       >
         <AreaChart />
         <SparkTiles />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
           <BarChart />
-          <SheenRing />
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+              Sessions by channel
+            </p>
+            <Donut
+              parts={CHANNELS}
+              title="Sessions by channel"
+              name="sessions"
+            />
+          </div>
         </div>
       </motion.div>
     </div>

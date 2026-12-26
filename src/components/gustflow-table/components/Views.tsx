@@ -8,16 +8,24 @@
  *   List    one compact line per row
  * Which properties a card or line shows comes from View settings → Card shows.
  */
-import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { motion } from "motion/react";
 import { ChevronDown, ChevronRight, ImageOff } from "lucide-react";
-import { tween } from "@/lib/motion";
+import { enter } from "@/lib/enter";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "../types";
 import { groupRows, NO_VALUE, type Row, type RowGroup } from "../rows";
 import { BOX_HEIGHT, FIRST_SCREEN } from "./TableBody";
 import { CellRenderer } from "./CellRenderer";
+import { BoardMoves, DropLane, MovableCard, useCardMoves, type CardMove } from "./BoardMove";
 
 export type LaneStyle = { pill: string; dot: string; tint: string; strong?: boolean };
 /** What a page can add to its cards (all optional; without them a card is drawn from its columns). */
@@ -40,6 +48,8 @@ export type CardDef = {
   bar?: (string | { key: string; text: (value: unknown) => string })[];
   /** The dates a timeline runs between until somebody chooses. Left out: from created to the first other date. */
   time?: { start: string; end?: string };
+  /** Lets a card be moved to another column of the board. */
+  move?: CardMove;
 };
 
 const GREY: LaneStyle = {
@@ -69,7 +79,7 @@ export function Fields({ cols, row }: { cols: ColumnDef[]; row: Row }) {
 const ACROSS = 20;
 
 export function BoardView({
-  rows,
+  rows: given,
   columns,
   titleCol,
   groupCol,
@@ -98,6 +108,7 @@ export function BoardView({
 }) {
   const [more, setMore] = useState<Record<string, number>>({});
   const [across, setAcross] = useState(ACROSS);
+  const { rows, move, problem } = useCardMoves(given, groupCol, rowId, def?.move);
   // the property's own options give the lanes and their order (empty ones too, like Notion); otherwise biggest first
   const lanes = useMemo(() => {
     const all = groupRows(rows, groupCol, true);
@@ -140,38 +151,54 @@ export function BoardView({
       </span>
     );
   };
-  const cards = (list: Row[], key: string, step: number) => {
+  const inside = (r: Row) =>
+    def?.render ? (
+      def.render(r, shown)
+    ) : (
+      <>
+        <span className="line-clamp-2 text-sm font-medium">{nameOf(r)}</span>
+        {def?.subtitle ? (
+          <span className="truncate text-xs text-muted-foreground">{def.subtitle(r)}</span>
+        ) : null}
+        <Fields cols={fieldCols} row={r} />
+      </>
+    );
+  const nameOf = (r: Row) => String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled";
+  const cards = (list: Row[], key: string, step: number, lane: string, band: string) => {
     const max = more[key] ?? step;
+    const card = (
+      r: Row,
+      i: number,
+      drag?: Parameters<Parameters<typeof MovableCard>[0]["children"]>[0],
+    ) => (
+      <button
+        key={rowId(r) || i}
+        ref={drag?.ref}
+        type="button"
+        {...drag?.handle}
+        onClick={() => onOpen?.(r)}
+        style={enter(i).style}
+        className={cn(
+          enter(i).className,
+          drag?.away && "opacity-35",
+          "flex w-full min-w-0 flex-col gap-2 rounded-md border bg-card px-3 py-3 text-left shadow-[0_1px_2px_rgba(0,0,0,.05)] outline-none transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:shadow-[0_4px_14px_rgba(0,0,0,.08)] focus-visible:ring-2 focus-visible:ring-ring",
+          def?.alert?.(r) ? "border-red-500/60" : "border-border hover:border-input",
+        )}
+      >
+        {inside(r)}
+      </button>
+    );
     return (
       <>
-        {list.slice(0, max).map((r, i) => (
-          <motion.button
-            key={rowId(r) || i}
-            type="button"
-            onClick={() => onOpen?.(r)}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...tween("base"), delay: Math.min(i, 8) * 0.03 }}
-            className={cn(
-              "flex w-full min-w-0 flex-col gap-2 rounded-md border bg-card px-3 py-3 text-left shadow-[0_1px_2px_rgba(0,0,0,.05)] outline-none transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:shadow-[0_4px_14px_rgba(0,0,0,.08)] focus-visible:ring-2 focus-visible:ring-ring",
-              def?.alert?.(r) ? "border-red-500/60" : "border-border hover:border-input",
-            )}
-          >
-            {def?.render ? (
-              def.render(r, shown)
-            ) : (
-              <>
-                <span className="line-clamp-2 text-sm font-medium">
-                  {String(titleCol ? (r[titleCol.key] ?? "") : "") || "Untitled"}
-                </span>
-                {def?.subtitle ? (
-                  <span className="truncate text-xs text-muted-foreground">{def.subtitle(r)}</span>
-                ) : null}
-                <Fields cols={fieldCols} row={r} />
-              </>
-            )}
-          </motion.button>
-        ))}
+        {list.slice(0, max).map((r, i) =>
+          move && rowId(r) ? (
+            <MovableCard key={rowId(r)} id={`${band}${rowId(r)}`} held={{ row: r, lane, band }}>
+              {(drag) => card(r, i, drag)}
+            </MovableCard>
+          ) : (
+            card(r, i)
+          ),
+        )}
         {list.length > max ? (
           <button
             type="button"
@@ -184,22 +211,67 @@ export function BoardView({
       </>
     );
   };
-  if (!bands)
-    return (
-      <div className="grid gap-3 overflow-x-auto pb-2" style={grid}>
-        {show.map((lane) => (
-          <section
-            key={lane.value}
-            aria-label={lane.label}
-            className={cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", look(lane.label).tint)}
-          >
-            {heading(lane)}
-            {cards(lane.rows, lane.value, 20)}
-          </section>
-        ))}
+  /** One column of cards. */
+  const column = (
+    lane: RowGroup,
+    band: string,
+    label: string,
+    className: string,
+    body: ReactNode,
+  ) =>
+    move ? (
+      <DropLane
+        key={lane.value}
+        id={`${band} ${lane.value}`}
+        lane={lane.value}
+        label={lane.label}
+        band={band}
+        allowed={move.allowed}
+        role="group"
+        aria-label={label}
+        className={className}
+      >
+        {body}
+      </DropLane>
+    ) : (
+      <div key={lane.value} role="group" aria-label={label} className={className}>
+        {body}
       </div>
     );
-  return (
+  const movable = (board: ReactNode) => (
+    <>
+      {problem && (
+        <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+          {problem}
+        </p>
+      )}
+      {move ? (
+        <BoardMoves onMove={(r, v) => void move.to(r, v)} card={inside} nameOf={nameOf}>
+          {board}
+        </BoardMoves>
+      ) : (
+        board
+      )}
+    </>
+  );
+  if (!bands)
+    return movable(
+      <div className="grid gap-3 overflow-x-auto pb-2" style={grid}>
+        {show.map((lane) =>
+          column(
+            lane,
+            "",
+            lane.label,
+            cn("flex min-w-0 flex-col gap-2 rounded-lg p-2", look(lane.label).tint),
+            <>
+              {heading(lane)}
+              {cards(lane.rows, lane.value, 20, lane.value, "")}
+            </>,
+          ),
+        )}
+      </div>,
+    );
+  return movable(
     <div className="overflow-x-auto pb-2">
       {/* As wide as its lanes, so every band's lanes stand under the same names. */}
       <div className="space-y-1" style={{ minWidth: show.length * 272 }}>
@@ -229,18 +301,15 @@ export function BoardView({
                 <div className="grid gap-3 pb-2" style={grid}>
                   {show.map((lane) => {
                     const list = band.cells.get(lane.value) ?? [];
-                    return (
-                      <div
-                        key={lane.value}
-                        role="group"
-                        aria-label={`${band.label}, ${lane.label}`}
-                        className={cn(
-                          "flex min-h-12 min-w-0 flex-col gap-2 rounded-lg p-2",
-                          look(lane.label).tint,
-                        )}
-                      >
-                        {cards(list, `${band.key} ${lane.value}`, 5)}
-                      </div>
+                    return column(
+                      lane,
+                      band.key,
+                      `${band.label}, ${lane.label}`,
+                      cn(
+                        "flex min-h-12 min-w-0 flex-col gap-2 rounded-lg p-2",
+                        look(lane.label).tint,
+                      ),
+                      cards(list, `${band.key} ${lane.value}`, 5, lane.value, band.key),
                     );
                   })}
                 </div>
@@ -254,7 +323,7 @@ export function BoardView({
         step={ACROSS}
         onMore={() => setAcross(across + ACROSS)}
       />
-    </div>
+    </div>,
   );
 }
 
@@ -301,6 +370,8 @@ function Picture({ src, alt }: { src?: string; alt: string }) {
     </span>
   );
 }
+const STEP = 60;
+const ONE_SCREEN = 16;
 export function GalleryView({
   rows,
   columns,
@@ -319,8 +390,10 @@ export function GalleryView({
   onOpen?: (r: Row) => void;
 }) {
   const fieldCols = columns.filter((c) => shown.has(c.key) && c.key !== titleCol?.key);
-  // a long list draws in steps of 60, so a thousand rows don't all animate in at once
-  const [max, setMax] = useState(60);
+  // A long list draws in steps of 60. Of the first step only one screen comes with the page, and the browser
+  // draws the rest between other work, so a phone answers a tap sooner.
+  const [max, setMax] = useState(ONE_SCREEN);
+  useEffect(() => startTransition(() => setMax((now) => Math.max(now, STEP))), []);
   const track = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--x", `${e.clientX - r.left}px`);
@@ -332,14 +405,13 @@ export function GalleryView({
         {rows.slice(0, max).map((r, i) => {
           const title = String(titleCol ? (r[titleCol.key] ?? "") : "");
           return (
-            <motion.article
+            <article
               key={rowId(r) || i}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...tween("slow"), delay: Math.min(i, 12) * 0.035 }}
+              style={enter(i).style}
               onPointerMove={track}
               onClick={onOpen ? () => onOpen(r) : undefined}
               className={cn(
+                enter(i).className,
                 "group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card transition-[translate,border-color,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:border-foreground/20 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,.45)]",
                 def?.alert?.(r) ? "border-red-500/60" : "border-border",
                 onOpen &&
@@ -388,11 +460,15 @@ export function GalleryView({
                   </>
                 )}
               </div>
-            </motion.article>
+            </article>
           );
         })}
       </div>
-      <ShowMore left={rows.length - max} step={60} onMore={() => setMax(max + 60)} />
+      <ShowMore
+        left={rows.length - Math.max(max, STEP)}
+        step={STEP}
+        onMore={() => setMax(Math.max(max, STEP) + STEP)}
+      />
     </>
   );
 }

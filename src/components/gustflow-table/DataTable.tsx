@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CalendarCheck2,
@@ -38,22 +39,17 @@ import { asType, Currency } from "./looks";
 import { ruleFits, targetsOf, whyFixed } from "./convert";
 import { previewType, useConversions, withGivenRows } from "./useConversions";
 import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
+import { holdsMoments, useInBrowser } from "./columnTypes";
 import { DATED, type Row } from "./rows";
 import { aroundDays, calendarOf, windowOf } from "./dates";
 import { chartAsks, measureName } from "./chart";
-import { CalendarView } from "./components/CalendarView";
-import { ChartView } from "./components/ChartView";
 import { useToday } from "./components/periods";
-import { TimelineView } from "./components/TimelineView";
-import { BoardView, GalleryView, ListView } from "./components/Views";
-import { CatalogueGrid } from "./components/CatalogueGrid";
 import { Toolbar } from "./components/Toolbar";
 import type { Picker } from "./components/ViewSettings";
 import { ScrollRail } from "./components/ScrollRail";
 import { ViewBar } from "./components/ViewBar";
 import { LAYOUT_CHOICES, VIEW_NAME_MAX, ViewTabs } from "./components/ViewTabs";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
-import { TypeDialog } from "./components/TypeDialog";
 import { FooterCell } from "./components/FooterCell";
 import {
   BOX_HEIGHT,
@@ -67,6 +63,18 @@ import {
 } from "./components/TableBody";
 import { readImport } from "./importRows";
 import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
+
+// The browser gets a layout when a view uses it. Most lists only ever show the table.
+const CalendarView = dynamic(() => import("./components/CalendarView").then((m) => m.CalendarView));
+const ChartView = dynamic(() => import("./components/ChartView").then((m) => m.ChartView));
+const TimelineView = dynamic(() => import("./components/TimelineView").then((m) => m.TimelineView));
+const BoardView = dynamic(() => import("./components/Views").then((m) => m.BoardView));
+const GalleryView = dynamic(() => import("./components/Views").then((m) => m.GalleryView));
+const ListView = dynamic(() => import("./components/Views").then((m) => m.ListView));
+const CatalogueGrid = dynamic(() =>
+  import("./components/CatalogueGrid").then((m) => m.CatalogueGrid),
+);
+const TypeDialog = dynamic(() => import("./components/TypeDialog").then((m) => m.TypeDialog));
 
 const DEFAULT_WIDTH = 150;
 const ACTIONS_WIDTH = 80;
@@ -90,6 +98,8 @@ const MOST_IN_CALENDAR = 900;
 const CHART_BY_ITSELF = 3000;
 /** The most rows a list gives, as MOST_ROWS on the server. */
 const MOST_ROWS = 10_000;
+/** The layouts that start from today. */
+const byDay = (l?: Layout | null) => l === "calendar" || l === "timeline";
 const isChecked = (c: ColumnDef) => c.type === "checkbox" || c.type === "boolean";
 /** What a chart can stand along, and be divided by. */
 const canChart = (c: ColumnDef) => canGroup(c) || DATED.has(c.type) || isChecked(c);
@@ -167,7 +177,7 @@ export function DataTable({
   knownTotal,
   noTotals,
   defaultRules,
-  loading = false,
+  loading: given = false,
   emptyState,
   searchable = true,
   frozenFirstColumn = false,
@@ -274,7 +284,8 @@ export function DataTable({
     [config, own, columns],
   );
   // --- Dates and charts ---
-  const today = useToday();
+  const [timed, setTimed] = useState(false);
+  const today = useToday(timed || named.views.some((v) => byDay(v.config?.layout)));
   /** The day whose week, month or year is shown. It is this person's place, never part of the view. */
   const [place, setPlace] = useState<string | null>(null);
   const day = place ?? today;
@@ -375,6 +386,7 @@ export function DataTable({
   const { view, rows, remote } = state;
   const layout = layoutFrom(view.layout);
   const isTable = layout === "table";
+  if (!timed && byDay(layout)) setTimed(true);
 
   const canChangeViews = !locked && !!savedViews && !!onViewChange;
   const saveForEveryone = async () => {
@@ -631,7 +643,9 @@ export function DataTable({
     layout === "chart" &&
     !!remote?.more &&
     !remote.waiting &&
-    (remote.total ?? rows.length) > CHART_BY_ITSELF &&
+    // A list that could not be counted may be a very long one.
+    !remote.counting &&
+    (remote.total ?? Infinity) > CHART_BY_ITSELF &&
     chartAsked !== viewKey;
   // A chart needs every row, and a calendar or timeline all of its time: they do not wait for someone to scroll.
   const wants =
@@ -641,7 +655,7 @@ export function DataTable({
     !remote.problem &&
     !missing &&
     !chartHeld &&
-    (layout === "chart" ||
+    ((layout === "chart" && !remote.counting) ||
       ((layout === "calendar" || layout === "timeline") && rows.length < MOST_IN_CALENDAR));
   const loadMore = useSteadyCallback(() => remote?.loadMore());
   useEffect(() => {
@@ -802,10 +816,12 @@ export function DataTable({
       const all = await remote.loadAll();
       setExporting(false);
       if (typeof all === "string") return setExportNote(all);
-      list = all;
-      if (remote.total !== null && all.length < remote.total)
+      list = all.rows;
+      const { sent, total } = all;
+      // Without the total, a list that ends at the limit may have been cut there.
+      if (total === null ? sent >= MOST_ROWS : sent < total)
         setExportNote(
-          `Only the first ${all.length.toLocaleString("en")} of ${remote.total.toLocaleString("en")} rows were taken. Filter the list to get the rest.`,
+          `Only the first ${sent.toLocaleString("en")} ${total === null ? "" : `of ${total.toLocaleString("en")} `}rows were taken. Filter the list to get the rest.`,
         );
     }
     const blank = cols.reduce((sum, c) => sum + (c.unfit ? list.filter(c.unfit).length : 0), 0);
@@ -851,6 +867,14 @@ export function DataTable({
       }
     />
   );
+  // Only the browser knows on which day a moment was for this person, so what depends on it waits.
+  const momentKeys = columns.filter(holdsMoments).map((c) => c.key);
+  const needsDay =
+    (!source && view.rules.some((r) => momentKeys.includes(r.key))) ||
+    (layout === "chart" && !!chartX && momentKeys.includes(chartX.key)) ||
+    (!!state.groupBy && momentKeys.includes(state.groupBy));
+  const early = !useInBrowser(needsDay) && needsDay;
+  const loading = given || early;
   const cardProps = {
     rows,
     columns,
@@ -864,6 +888,17 @@ export function DataTable({
   const hasFooter =
     !noTotals && shownColumns.some((c) => c.type === "number" || state.totals[c.key] != null);
   const inAll = remote ? (remote.total ?? rows.length) : Math.max(data.length, knownTotal ?? 0);
+  /** There are more rows than the ones here, and nobody knows yet how many. */
+  const uncounted = !!remote?.more && remote.total === null;
+  /** A chart of a very long list adds up only the rows it could read, and says so. */
+  const chartLeavesOut =
+    !remote || remote.more || remote.waiting
+      ? null
+      : rows.length < inAll
+        ? `Only the first ${rows.length.toLocaleString("en")} of ${inAll.toLocaleString("en")} rows are counted here. Search or filter for the others.`
+        : remote.total === null && rows.length >= MOST_ROWS
+          ? `Only the first ${rows.length.toLocaleString("en")} rows are counted here. Search or filter for the others.`
+          : null;
   const summed =
     hasFooter && shownColumns.some((c) => view.totals[c.key] && view.totals[c.key] !== "count");
   const groupLabels = [state.groupColumn, state.subColumn].flatMap((c) => c?.label ?? []);
@@ -1017,12 +1052,12 @@ export function DataTable({
               This view uses a column that you do not have here
               {locked ? "." : ". Choose another one in View settings."}
             </p>
-          ) : (layout === "calendar" || layout === "timeline") && !(day && today) ? (
+          ) : early || (byDay(layout) && !(day && today)) ? (
             <Skeleton className="h-96 w-full rounded-lg" />
           ) : chartHeld ? (
             <div className="flex flex-col items-start gap-3 rounded-lg border border-border bg-card p-6 text-sm">
               <p>
-                {`This list has ${inAll.toLocaleString("en")} rows, and a chart has to read ${inAll > MOST_ROWS ? `the first ${MOST_ROWS.toLocaleString("en")}` : "all"} of them.`}
+                {`This list has ${uncounted ? "many" : inAll.toLocaleString("en")} rows, and a chart has to read ${uncounted ? `up to ${MOST_ROWS.toLocaleString("en")}` : inAll > MOST_ROWS ? `the first ${MOST_ROWS.toLocaleString("en")}` : "all"} of them.`}
               </p>
               <button
                 type="button"
@@ -1041,15 +1076,18 @@ export function DataTable({
               split={chart.kind === "donut" ? undefined : chartSplit}
               waiting={
                 chartWaits
-                  ? `Reading ${rows.length.toLocaleString("en")} of ${inAll.toLocaleString("en")} rows`
+                  ? uncounted
+                    ? "Reading the rows"
+                    : `Reading ${rows.length.toLocaleString("en")} of ${inAll.toLocaleString("en")} rows`
                   : undefined
               }
               read={remote?.readAlso}
-              notes={
-                chartX.type === "multi_select"
+              notes={[
+                ...(chartX.type === "multi_select"
                   ? [`A row with more than one choice in ${chartX.label} counts in each.`]
-                  : []
-              }
+                  : []),
+                ...(chartLeavesOut ? [chartLeavesOut] : []),
+              ]}
             />
           ) : layout === "calendar" && dateColumn ? (
             <CalendarView
@@ -1138,7 +1176,7 @@ export function DataTable({
               <div
                 role="table"
                 aria-label={named.active?.name ?? "Rows"}
-                aria-rowcount={(remote ? inAll : rows.length) + 1}
+                aria-rowcount={uncounted ? -1 : (remote ? inAll : rows.length) + 1}
                 aria-colcount={shownColumns.length}
                 style={{ minWidth: "var(--wt)" }}
               >
@@ -1280,7 +1318,8 @@ export function DataTable({
         {!loading && rows.length > 0 && !chartWaits && (
           <p className="px-1 py-2 text-xs tabular-nums text-[var(--muted-foreground)]">
             {rows.length < inAll && `${rows.length.toLocaleString("en")} of `}
-            {inAll.toLocaleString("en")} {inAll === 1 ? "row" : "rows"}
+            {inAll.toLocaleString("en")}
+            {uncounted && "+"} {inAll === 1 ? "row" : "rows"}
             {/* A list read page by page is asked only for the time on screen. */}
             {!remote &&
               (layout === "timeline" || layout === "calendar") &&
@@ -1298,8 +1337,12 @@ export function DataTable({
             {remote &&
               !remote.more &&
               rows.length < inAll &&
+              !(layout === "chart" && chartLeavesOut) &&
               ". Search or filter to find the rest."}
-            {remote && summed && rows.length < inAll && " Totals cover the rows loaded so far."}
+            {remote &&
+              summed &&
+              (uncounted || rows.length < inAll) &&
+              " Totals cover the rows loaded so far."}
           </p>
         )}
         {remote && (
@@ -1308,7 +1351,7 @@ export function DataTable({
               ? "Loading rows"
               : exporting
                 ? "Loading every row for the file"
-                : `${inAll.toLocaleString("en")} rows found`}
+                : `${uncounted ? "More than " : ""}${inAll.toLocaleString("en")} rows found`}
           </p>
         )}
       </div>

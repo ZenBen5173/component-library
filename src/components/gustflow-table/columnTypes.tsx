@@ -1,20 +1,24 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon, ExternalLink, MapPin, Paperclip } from "lucide-react";
-import { Calendar } from "@/components/ui/calendar";
 import { CursorCard } from "@/components/ui/cursor-card";
 import { Tag, tagColorFor, tagLabel } from "@/components/ui/tag";
 import { TagSelect, type TagOption } from "@/components/ui/tag-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { Avatar } from "./shims";
 // The badge shims these columns used are gone — status, priority, role and
 // badge all render as tags now.
 import { TASK_STATUSES, PRIORITIES, ROLES } from "./shims";
 import type { ColumnType, FilterOperator, SelectOption } from "./types";
+
+// Only when somebody opens a date to change it.
+const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar));
 
 // --- Type entry ---
 
@@ -59,12 +63,17 @@ export function toString(v: unknown): string {
  *
  * `sensitivity: "base"` folds case, which is what the lowercasing was for and
  * saves allocating two lowercase strings per comparison as well.
+ *
+ * It is made when a list is first sorted, because making one holds up a phone while the page opens.
  */
-const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+let collator: Intl.Collator | undefined;
 
 /** Compares two sort values: text the way people order it ("Item 2" before "Item 10"), numbers as numbers. */
 export function compareValues(a: string | number, b: string | number): number {
-  if (typeof a === "string" && typeof b === "string") return COLLATOR.compare(a, b);
+  if (typeof a === "string" && typeof b === "string") {
+    collator ??= new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    return collator.compare(a, b);
+  }
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -542,6 +551,19 @@ function FileChip({ file }: { file: CellFile }) {
   );
 }
 
+const PLACE_HOLDER = new Date(2026, 0, 1);
+const never = () => () => {};
+/**
+ * False while the server draws and for the browser's first look at that page, true ever after. What does
+ * not depend on it says `matters: false`, because the change draws everything below it a second time.
+ */
+export const useInBrowser = (matters = true) =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => !matters,
+  );
+
 /**
  * The system-filled timestamps: date and time, since "when" is the point.
  *
@@ -551,6 +573,7 @@ function FileChip({ file }: { file: CellFile }) {
  * reader's own timezone.
  */
 function MetaTime({ value }: { value: unknown }) {
+  const here = useInBrowser();
   const raw = toString(value);
   if (!raw) return <span className="text-[var(--muted-foreground)]">—</span>;
   const hasTime = /\d{2}:\d{2}/.test(raw);
@@ -558,8 +581,9 @@ function MetaTime({ value }: { value: unknown }) {
   if (!d || Number.isNaN(d.getTime()))
     return <span className="text-[var(--muted-foreground)]">—</span>;
   return (
-    <span className="text-[var(--muted-foreground)]">
-      {format(d, hasTime ? "d MMM yyyy, HH:mm" : "d MMM yyyy")}
+    // Until the browser has it, the text only holds its place: the server's time zone is not the reader's.
+    <span className={cn("text-[var(--muted-foreground)]", hasTime && !here && "invisible")}>
+      {format(hasTime && !here ? PLACE_HOLDER : d, hasTime ? "d MMM yyyy, HH:mm" : "d MMM yyyy")}
     </span>
   );
 }

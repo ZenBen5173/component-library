@@ -480,8 +480,10 @@ export type TableQuestion = Pick<TableView, "sort" | "rules" | "conjunction" | "
   /** Where this person is, and the columns that hold moments: a filter means that person's days there. */
   clock?: { zone: string; keys: string[] };
 };
+/** How many rows match in all. A long list is counted after its rows have come, and null when that failed. */
+export type RowTotal = number | null | Promise<number | null>;
 export type SourcePage =
-  | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: number | null }
+  | { ok: true; rows: Record<string, unknown>[]; more: boolean; total: RowTotal }
   | { ok: false; message: string };
 /**
  * Where the rest of a long list comes from. With it, search, filter and sort are done by
@@ -491,8 +493,7 @@ export type SourcePage =
 export type TableSource = {
   asked: TableQuestion;
   more: boolean;
-  /** How many rows match in all, when known. */
-  total: number | null;
+  total: RowTotal;
   /** The columns the server can search, filter and sort. */
   keys: string[];
   read: (question: TableQuestion & { offset: number }) => Promise<SourcePage>;

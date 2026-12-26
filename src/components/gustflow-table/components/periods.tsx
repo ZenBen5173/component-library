@@ -11,11 +11,14 @@ const onFocus = (changed: () => void) => {
   return () => window.removeEventListener("focus", changed);
 };
 
-/** Today as YYYY-MM-DD. null while the server draws: only the person's own browser knows their day. */
-export const useToday = () =>
+/**
+ * Today as YYYY-MM-DD. null while the server draws: only the person's own browser knows their day. Also null
+ * while it is not `needed`, because learning the day draws the whole table a second time.
+ */
+export const useToday = (needed: boolean) =>
   useSyncExternalStore(
     onFocus,
-    () => dayKey(new Date()),
+    () => (needed ? dayKey(new Date()) : null),
     () => null,
   );
 

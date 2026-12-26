@@ -1,10 +1,22 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { motion, useMotionValue, useSpring, AnimatePresence } from "framer-motion";
+import dynamic from "next/dynamic";
+import React, { useState } from "react";
 import { Slot } from "radix-ui";
+import { Nothing, orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
+
+// The card brings `motion` along, so it comes when somebody points at something that has one.
+const FollowCard = dynamic(
+  () =>
+    orElse(
+      import("./follow-card").then((m) => m.FollowCard),
+      Nothing,
+    ),
+  {
+    loading: () => null,
+  },
+);
 
 export interface CursorCardProps {
   children: React.ReactNode;
@@ -36,28 +48,16 @@ export function CursorCard({
   asChild,
 }: CursorCardProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-
-  const springConfig = { damping: 25, stiffness: 300 };
-  const springX = useSpring(x, springConfig);
-  const springY = useSpring(y, springConfig);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    x.set(e.clientX - 120); // Center horizontally (width 240 / 2)
-    y.set(e.clientY + 20);  // Offset vertically slightly below cursor
-  };
+  const [used, setUsed] = useState(false);
+  const [at, setAt] = useState({ x: 0, y: 0 });
 
   const triggerProps = {
-    onMouseEnter: () => setIsHovered(true),
+    onMouseEnter: () => {
+      setUsed(true);
+      setIsHovered(true);
+    },
     onMouseLeave: () => setIsHovered(false),
-    onMouseMove: handleMouseMove,
+    onMouseMove: (e: React.MouseEvent) => setAt({ x: e.clientX, y: e.clientY }),
   };
 
   return (
@@ -70,7 +70,7 @@ export function CursorCard({
           className={cn(
             "relative inline-block font-bold text-neutral-900 dark:text-neutral-100 transition-colors",
             "hover:bg-orange-100 dark:hover:bg-orange-900/40 rounded px-1 -mx-1",
-            className
+            className,
           )}
           {...triggerProps}
         >
@@ -78,40 +78,22 @@ export function CursorCard({
         </a>
       )}
 
-      {mounted && typeof document !== "undefined" && createPortal(
-        <AnimatePresence>
-          {isHovered && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
-              style={{
-                x: springX,
-                y: springY,
-              }}
-              className={cn(
-                "fixed top-0 left-0 pointer-events-none z-50 w-[240px]",
-                "bg-white dark:bg-neutral-900 p-3 shadow-2xl rounded-xl border border-neutral-200 dark:border-neutral-800"
+      {used && (
+        <FollowCard at={at} open={isHovered}>
+          {preview ?? (
+            <>
+              {image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={image} alt="" className="w-full h-auto rounded-md mb-3 object-cover" />
               )}
-            >
-              {preview ?? (
-                <>
-                  {image && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={image} alt="" className="w-full h-auto rounded-md mb-3 object-cover" />
-                  )}
-                  {description && (
-                    <p className="text-sm text-neutral-600 dark:text-neutral-400 m-0 leading-relaxed">
-                      {description}
-                    </p>
-                  )}
-                </>
+              {description && (
+                <p className="text-sm text-neutral-600 dark:text-neutral-400 m-0 leading-relaxed">
+                  {description}
+                </p>
               )}
-            </motion.div>
+            </>
           )}
-        </AnimatePresence>,
-        document.body
+        </FollowCard>
       )}
     </>
   );

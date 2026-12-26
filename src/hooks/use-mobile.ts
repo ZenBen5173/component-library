@@ -12,10 +12,18 @@ export function PhoneGuess({ phone, children }: { phone: boolean; children: Reac
   return React.createElement(Guess.Provider, { value: phone }, children);
 }
 
+// Kept, and not read from the window each time: reading its width makes the browser lay the page out first.
+let narrow: boolean | undefined;
+const query = () => window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
 const onChange = (tell: () => void) => {
-  const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-  mql.addEventListener("change", tell);
-  return () => mql.removeEventListener("change", tell);
+  const mql = query();
+  const changed = () => {
+    narrow = mql.matches;
+    tell();
+  };
+  changed();
+  mql.addEventListener("change", changed);
+  return () => mql.removeEventListener("change", changed);
 };
 
 /** Whether the screen is as narrow as a phone. A wrong guess is put right after the first draw. */
@@ -23,7 +31,7 @@ export function useIsMobile() {
   const guess = React.useContext(Guess);
   return React.useSyncExternalStore(
     onChange,
-    () => window.innerWidth < MOBILE_BREAKPOINT,
+    () => (narrow ??= query().matches),
     () => guess,
   );
 }

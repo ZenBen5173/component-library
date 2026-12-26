@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { Filter as FilterIcon } from "lucide-react";
 import { ArrowDownUp, ChevronDown, GripVertical, CopyPlus, Plus, Trash2, X } from "lucide-react";
 import {
@@ -14,9 +13,9 @@ import {
   type FilterRule,
   type SortDir,
 } from "../types";
-import { columnIconName } from "./PropertyMenu";
+import { columnIconName } from "../column-icons";
 import { AnimatedLucide } from "@/components/ui/animated-lucide";
-import { tween } from "@/lib/motion";
+import { Present } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 /**
@@ -124,25 +123,22 @@ function Popover({
         {chip}
       </button>
       {inline && (
-        <AnimatePresence initial={false}>
-          {open && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={tween("base")}
-              className="order-last w-full basis-full overflow-hidden"
+        <Present
+          show={open}
+          enter="motion-safe:animate-unfold"
+          leave="motion-safe:animate-fold"
+          className="order-last grid w-full basis-full grid-rows-[1fr]"
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div
+              ref={panelRef}
+              style={{ maxWidth: width }}
+              className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-1.5"
             >
-              <div
-                ref={panelRef}
-                style={{ maxWidth: width }}
-                className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-1.5"
-              >
-                {children(() => setOpen(false))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              {children(() => setOpen(false))}
+            </div>
+          </div>
+        </Present>
       )}
       {open &&
         !inline &&

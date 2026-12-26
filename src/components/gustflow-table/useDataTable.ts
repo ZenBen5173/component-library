@@ -50,6 +50,10 @@ export function useSteadyCallback<A extends unknown[], R>(fn: (...args: A) => R)
   return useCallback((...args: A): R => latest.current(...args), []);
 }
 
+/** This browser's time zone. Asked once, because making a formatter is slow on a phone. */
+let zone = "";
+const here = () => (zone ||= Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+
 /**
  * A table's state: the view it shows, this person's own changes on top of it, search, ticks, and
  * the rows that come out. The shown view is `base` plus the draft, so "Reset" is an empty draft
@@ -172,7 +176,7 @@ export function useDataTable({
   });
   // The server cannot know where this person is, nor which dates are shown as moments.
   const clock = {
-    zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    zone: here(),
     keys: columns.filter(holdsMoments).map((c) => c.key),
   };
   const question = {

@@ -6,10 +6,11 @@ import { format } from "date-fns";
 import { Calendar as CalendarIcon, ExternalLink, MapPin, Paperclip } from "lucide-react";
 import { CursorCard } from "@/components/ui/cursor-card";
 import { Tag, tagColorFor, tagLabel } from "@/components/ui/tag";
-import { TagSelect, type TagOption } from "@/components/ui/tag-select";
+import type { TagOption } from "@/components/ui/tag-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { NotLoaded, orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./shims";
 // The badge shims these columns used are gone — status, priority, role and
@@ -17,8 +18,27 @@ import { Avatar } from "./shims";
 import { TASK_STATUSES, PRIORITIES, ROLES } from "./shims";
 import type { ColumnType, FilterOperator, SelectOption } from "./types";
 
-// Only when somebody opens a date to change it.
-const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar));
+// Only when somebody opens a date to change it. `loading` keeps the wait to the cell; without it all of the
+// rows would be hidden until the calendar is there.
+const Calendar = dynamic(
+  () =>
+    orElse(
+      import("@/components/ui/calendar").then((m) => m.Calendar),
+      NotLoaded,
+    ),
+  {
+    loading: () => null,
+  },
+);
+// And a choice: its list can be put in another order, which takes a library of its own.
+const TagSelect = dynamic(
+  () =>
+    orElse(
+      import("@/components/ui/tag-select").then((m) => m.TagSelect),
+      NotLoaded,
+    ),
+  { loading: () => null },
+);
 
 // --- Type entry ---
 

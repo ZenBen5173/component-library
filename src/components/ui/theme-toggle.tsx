@@ -3,10 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
-import { AnimatePresence, motion } from "motion/react";
 import { Moon, Sun } from "lucide-react";
 import { wipeTheme } from "@/lib/theme-wipe";
-import { DURATION, EASE } from "@/lib/motion";
+import { Swap } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 /**
@@ -42,18 +41,14 @@ export function ThemeToggle({ className }: { className?: string }) {
         className,
       )}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span
-          key={mounted && isDark ? "sun" : "moon"}
-          initial={{ y: 10, opacity: 0, rotate: -35 }}
-          animate={{ y: 0, opacity: 1, rotate: 0 }}
-          exit={{ y: -10, opacity: 0, rotate: 35 }}
-          transition={{ duration: DURATION.fast, ease: EASE.expressive }}
-          className="grid place-items-center"
-        >
-          {mounted && isDark ? <Sun size={15} /> : <Moon size={15} />}
-        </motion.span>
-      </AnimatePresence>
+      <Swap
+        id={mounted && isDark ? "sun" : "moon"}
+        enter="motion-safe:animate-in fade-in-0 -spin-in-[35deg] slide-in-from-bottom-2.5 duration-200 ease-expressive"
+        leave="motion-safe:animate-out fade-out-0 spin-out-[35deg] slide-out-to-top-2.5 fill-mode-forwards duration-200 ease-expressive"
+        className="grid place-items-center"
+      >
+        {(icon) => (icon === "sun" ? <Sun size={15} /> : <Moon size={15} />)}
+      </Swap>
     </button>
   );
 }

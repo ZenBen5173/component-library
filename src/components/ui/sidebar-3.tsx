@@ -13,7 +13,6 @@
  */
 import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, Menu, PanelLeft, Search, type LucideIcon } from "lucide-react";
 import {
   SidebarContent,
@@ -35,7 +34,10 @@ import { GoldText } from "@/components/ui/gold-light";
 import type { SearchResult } from "@/components/ui/search-modal";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { SPRING, tween } from "@/lib/motion";
+import { enter } from "@/lib/enter";
+import { DialogNotLoaded, orElse } from "@/lib/later";
+import { DURATION } from "@/lib/motion";
+import { Present, Swap } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 /** Every page in the sidebar has its own icon. */
@@ -51,7 +53,10 @@ export type Sidebar3Group = {
 
 // Only when somebody searches: it is on every page and mostly stays closed.
 const SearchModal = dynamic(() =>
-  import("@/components/ui/search-modal").then((m) => m.SearchModal),
+  orElse(
+    import("@/components/ui/search-modal").then((m) => m.SearchModal),
+    DialogNotLoaded,
+  ),
 );
 
 export interface Sidebar3Props {
@@ -95,46 +100,24 @@ function activeId(groups: Sidebar3Group[], path: string) {
 
 type Box = { top: number; left: number; width: number; height: number };
 
-/** Glide between rows; but when the box was hidden, jump to the row and only fade in. */
-function useGlide(box: Box | null) {
-  const was = useRef<Box | null>(null);
-  const fromNothing = !was.current && !!box;
-  useLayoutEffect(() => {
-    was.current = box;
-  });
-  return box
-    ? {
-        animate: { opacity: 1, ...box },
-        transition: fromNothing
-          ? {
-              ...SPRING.default,
-              top: { duration: 0 },
-              left: { duration: 0 },
-              width: { duration: 0 },
-              height: { duration: 0 },
-            }
-          : SPRING.default,
-      }
-    : { animate: { opacity: 0 }, transition: tween("fast") };
-}
+/** The highlight under the pointer: it glides from row to row, but when it was hidden it only fades in. */
+type Glide = { on: boolean; jump: boolean; box?: Box };
 const ROW = "[data-slot='sidebar-menu-button'],[data-slot='sidebar-menu-sub-button']";
 
 /** A count in a filled circle; pops when it changes. */
 function Badge({ n, className }: { n?: number; className?: string }) {
   if (!n) return null;
   return (
-    <motion.span
+    <span
       key={n}
-      initial={{ scale: 0.6, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={SPRING.bouncy}
       className={cn(
+        "duration-[670ms] ease-bouncy motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-60",
         "pointer-events-none flex h-5 min-w-5 shrink-0 select-none items-center justify-center rounded-full bg-gold-solid px-1.5 text-[11px] font-semibold tabular-nums text-on-gold shadow-[0_1px_2px_rgba(0,0,0,.12)]",
         className,
       )}
     >
       {n}
-    </motion.span>
+    </span>
   );
 }
 
@@ -159,17 +142,16 @@ function Toggle() {
       : "Open menu"
     : `${shown ? "Hide" : "Show"} menu (${MOD} B)`;
   return (
-    <motion.button
+    <button
       type="button"
       aria-label={label}
       title={label}
       aria-expanded={shown}
       onClick={toggleSidebar}
-      whileTap={{ scale: 0.9 }}
-      className="group/tog grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+      className="group/tog grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-[color,background-color,scale] active:scale-90 hover:bg-sidebar-accent hover:text-foreground"
     >
       <PanelLeft className="size-[18px] transition-transform duration-200 group-hover/tog:scale-110" />
-    </motion.button>
+    </button>
   );
 }
 
@@ -180,12 +162,8 @@ function Nav({
   onNavigate,
 }: Pick<Sidebar3Props, "groups" | "active" | "label"> & { onNavigate: (id: string) => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<Box | null>(null);
+  const [glide, setGlide] = useState<Glide>({ on: false, jump: true });
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const firstPaint = useRef(true);
-  useLayoutEffect(() => {
-    firstPaint.current = false;
-  });
   // one handler for the whole menu: it finds the row under the pointer
   const track = (e: React.PointerEvent) => {
     const row = (e.target as HTMLElement).closest(ROW);
@@ -193,17 +171,16 @@ function Nav({
     if (!row || !host || !host.contains(row)) return;
     const r = row.getBoundingClientRect();
     const h = host.getBoundingClientRect();
-    setHover({ top: r.top - h.top, left: r.left - h.left, width: r.width, height: r.height });
+    const box = { top: r.top - h.top, left: r.left - h.left, width: r.width, height: r.height };
+    setGlide((g) => ({ on: true, jump: !g.on, box }));
   };
   // the component's instant hover fill is off, or it paints under the gliding one and you see both
   const noInstantHover = "relative hover:bg-transparent";
-  const glide = useGlide(hover);
   let i = 0;
-  const enter = (k: number) => ({
-    initial: firstPaint.current ? { opacity: 0, x: -6 } : false,
-    animate: { opacity: 1, x: 0 },
-    transition: { ...tween("slow"), delay: firstPaint.current ? 0.03 * k : 0 },
-  });
+  const row = () => {
+    const come = enter(i++, { from: "left", ms: 500 });
+    return { ...come, className: cn("group/menu-item relative", come.className) };
+  };
 
   return (
     <SidebarGroup>
@@ -213,26 +190,26 @@ function Nav({
           ref={hostRef}
           className="relative"
           onPointerOver={track}
-          onPointerLeave={() => setHover(null)}
+          onPointerLeave={() => setGlide((g) => ({ ...g, on: false }))}
         >
-          <motion.div
+          <div
             aria-hidden
-            className="pointer-events-none absolute z-0 rounded-md bg-sidebar-accent"
-            initial={false}
-            {...glide}
+            className={cn(
+              "pointer-events-none absolute z-0 rounded-md bg-sidebar-accent motion-reduce:transition-none",
+              !glide.on
+                ? "opacity-0 transition-opacity duration-200 ease-expressive"
+                : glide.jump
+                  ? "transition-opacity duration-[410ms] ease-spring"
+                  : "transition-[opacity,top,left,width,height] duration-[410ms] ease-spring",
+            )}
+            style={glide.box}
           />
           <SidebarMenu>
             {groups.map((g) => {
               const Icon = g.icon;
               if (!g.items?.length) {
                 return (
-                  <motion.li
-                    key={g.id}
-                    data-slot="sidebar-menu-item"
-                    data-sidebar="menu-item"
-                    className="group/menu-item relative"
-                    {...enter(i++)}
-                  >
+                  <li key={g.id} data-slot="sidebar-menu-item" data-sidebar="menu-item" {...row()}>
                     <SidebarMenuButton
                       isActive={active === g.id}
                       aria-current={active === g.id ? "page" : undefined}
@@ -243,20 +220,14 @@ function Nav({
                       <span className="min-w-0 truncate">{g.label}</span>
                       <Badge n={g.count} className="ml-auto" />
                     </SidebarMenuButton>
-                  </motion.li>
+                  </li>
                 );
               }
               const hasOpenPage = g.items.some((x) => x.id === active);
               const isClosed = !!closed[g.id] && !hasOpenPage;
               const total = g.items.reduce((a, x) => a + (x.count || 0), 0);
               return (
-                <motion.li
-                  key={g.id}
-                  data-slot="sidebar-menu-item"
-                  data-sidebar="menu-item"
-                  className="group/menu-item relative"
-                  {...enter(i++)}
-                >
+                <li key={g.id} data-slot="sidebar-menu-item" data-sidebar="menu-item" {...row()}>
                   <SidebarMenuButton
                     aria-expanded={!isClosed}
                     onClick={() => setClosed((c) => ({ ...c, [g.id]: !isClosed }))}
@@ -273,30 +244,28 @@ function Nav({
                       )}
                     />
                   </SidebarMenuButton>
-                  <AnimatePresence initial={false}>
-                    {!isClosed && (
-                      <motion.div
-                        key="items"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={tween("base")}
-                        className="overflow-hidden"
-                      >
-                        <SidebarMenuSub>
-                          {g.items.map((x) => (
-                            <SidebarMenuSubItem key={x.id}>
-                              <SidebarMenuSubButton
-                                asChild
-                                isActive={active === x.id}
-                                className={cn(noInstantHover, "w-full cursor-pointer")}
+                  <Present
+                    show={!isClosed}
+                    enter="motion-safe:animate-unfold"
+                    leave="motion-safe:animate-fold"
+                    className="grid grid-rows-[1fr]"
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <SidebarMenuSub>
+                        {g.items.map((x) => (
+                          <SidebarMenuSubItem key={x.id}>
+                            <SidebarMenuSubButton
+                              asChild
+                              isActive={active === x.id}
+                              className={cn(noInstantHover, "w-full cursor-pointer")}
+                            >
+                              <button
+                                type="button"
+                                aria-current={active === x.id ? "page" : undefined}
+                                onClick={() => onNavigate(x.id)}
+                                className="group/sub"
                               >
-                                <button
-                                  type="button"
-                                  aria-current={active === x.id ? "page" : undefined}
-                                  onClick={() => onNavigate(x.id)}
-                                  className="group/sub"
-                                >
+                                {x.icon && (
                                   <x.icon
                                     aria-hidden
                                     className={cn(
@@ -306,17 +275,17 @@ function Nav({
                                         : "!text-muted-foreground group-hover/sub:!text-foreground",
                                     )}
                                   />
-                                  <span className="min-w-0 truncate">{x.label}</span>
-                                  <Badge n={x.count} className="ml-auto" />
-                                </button>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </motion.li>
+                                )}
+                                <span className="min-w-0 truncate">{x.label}</span>
+                                <Badge n={x.count} className="ml-auto" />
+                              </button>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    </div>
+                  </Present>
+                </li>
               );
             })}
           </SidebarMenu>
@@ -351,16 +320,17 @@ function Account({ user }: Pick<Sidebar3Props, "user">) {
     );
   return (
     <div ref={box} className="relative">
-      <motion.div
+      <div
         role="menu"
         aria-label="Account"
         aria-hidden={!open}
         inert={!open}
-        initial={false}
-        animate={open ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 6, scale: 0.98 }}
-        transition={open ? SPRING.snappy : tween("fast")}
-        style={{ transformOrigin: "bottom left", pointerEvents: open ? "auto" : "none" }}
-        className="absolute inset-x-0 bottom-full z-50 mb-1.5 rounded-xl border border-border bg-card p-1.5 text-card-foreground shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)]"
+        className={cn(
+          "absolute inset-x-0 bottom-full z-50 mb-1.5 origin-bottom-left rounded-xl border border-border bg-card p-1.5 text-card-foreground shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] transition-[opacity,translate,scale] motion-reduce:transition-opacity",
+          open
+            ? "duration-[370ms] ease-snappy"
+            : "pointer-events-none translate-y-1.5 scale-[0.98] opacity-0 duration-200 ease-expressive",
+        )}
       >
         <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
           <span className="size-8 shrink-0 overflow-hidden rounded-md ring-1 ring-border">
@@ -374,7 +344,7 @@ function Account({ user }: Pick<Sidebar3Props, "user">) {
           </span>
         </div>
         {user.menu}
-      </motion.div>
+      </div>
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
@@ -424,16 +394,16 @@ function Frame({
   const [menuUsed, setMenuUsed] = useState(false);
   if ((openMobile || !isMobile) && !menuUsed) setMenuUsed(true);
   useEffect(() => {
-    // From then on the search listens to its key itself.
-    if (searchUsed) return;
+    // Heard here and not by the search window, which may not be loaded yet.
     const key = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
-      setSearchOpen(true);
+      e.stopPropagation();
+      setSearchOpen((v) => !v);
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [searchUsed]);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   const go = (id: string) => {
     onNavigate(id);
     if (isMobile) setOpenMobile(false);
@@ -468,15 +438,23 @@ function Frame({
 
   return (
     <div className="flex min-h-dvh w-full">
-      <motion.aside
+      <aside
         aria-label="Menu"
         inert={isMobile ? !openMobile : hidden}
-        initial={false}
-        animate={
-          isMobile ? { x: openMobile ? 0 : "-105%", width: 256 } : { x: 0, width: hidden ? 0 : 256 }
+        style={
+          isMobile
+            ? {
+                width: 256,
+                translate: openMobile ? "0" : "-120%",
+                transition: still ? "none" : "translate 0.65s var(--ease-soft)",
+              }
+            : {
+                width: hidden ? 0 : 256,
+                transition: still ? "none" : `width ${DURATION.base}s var(--ease-expressive)`,
+              }
         }
-        transition={still ? { duration: 0 } : isMobile ? SPRING.soft : tween("base")}
         className={cn(
+          "motion-reduce:!transition-none",
           "flex flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
           isMobile
             ? "fixed inset-y-0 left-0 z-40 max-w-[86vw] shadow-[0_0_40px_rgba(0,0,0,.35)]"
@@ -490,14 +468,12 @@ function Frame({
               <SidebarMenu>
                 <SidebarMenuItem>
                   <div className="flex h-12 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left">
-                    <motion.span
+                    <span
                       aria-hidden
-                      className="grid size-8 shrink-0 place-items-center"
-                      whileHover={{ rotate: 18, scale: 1.06 }}
-                      transition={SPRING.bouncy}
+                      className="grid size-8 shrink-0 place-items-center transition-[rotate,scale] duration-[670ms] ease-bouncy hover:rotate-[18deg] hover:scale-[1.06] motion-reduce:transition-none"
                     >
                       {brand.logo}
-                    </motion.span>
+                    </span>
                     <span className="grid flex-1 text-left leading-tight">
                       <span className="truncate text-sm font-semibold">
                         <GoldText>{brand.name}</GoldText>
@@ -531,54 +507,43 @@ function Frame({
             </SidebarFooter>
           </div>
         )}
-      </motion.aside>
+      </aside>
 
-      <AnimatePresence>
-        {isMobile && openMobile ? (
-          <motion.div
-            key="scrim"
-            className="fixed inset-0 z-[35] bg-black/45 backdrop-blur-[2px]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tween("fast")}
-            onClick={() => setOpenMobile(false)}
-          />
-        ) : null}
-      </AnimatePresence>
+      <Present
+        show={isMobile && openMobile}
+        enter="animate-in fade-in-0 duration-200 ease-expressive"
+        leave="animate-out fade-out-0 fill-mode-forwards duration-200 ease-expressive"
+        className="fixed inset-0 z-[35] bg-black/45 backdrop-blur-[2px]"
+        onClick={() => setOpenMobile(false)}
+      />
 
       <div className="min-w-0 flex-1">
         {/* phone, and desktop while the menu is hidden */}
         {isMobile || hidden ? (
           <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-sidebar-border bg-sidebar pl-3 pr-4 text-sidebar-foreground md:h-16">
             {isMobile ? (
-              <motion.button
+              <button
                 type="button"
                 aria-label="Open menu"
                 onClick={() => setOpenMobile(true)}
-                whileTap={{ scale: 0.9 }}
-                className="grid cursor-pointer place-items-center rounded-md p-1.5"
+                className="grid cursor-pointer place-items-center rounded-md p-1.5 transition-[scale] active:scale-90"
               >
                 <Menu className="size-[22px]" />
-              </motion.button>
+              </button>
             ) : (
               <Toggle />
             )}
             <span aria-hidden className="grid size-6 shrink-0 place-items-center [&>*]:size-6">
               {brand.logo}
             </span>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={title}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={tween("fast")}
-                className="min-w-0 truncate text-lg font-semibold"
-              >
-                {title}
-              </motion.span>
-            </AnimatePresence>
+            <Swap
+              id={title}
+              enter="animate-in fade-in-0 motion-safe:slide-in-from-bottom-1.5 duration-200 ease-expressive"
+              leave="animate-out fade-out-0 motion-safe:slide-out-to-top-1.5 fill-mode-forwards duration-200 ease-expressive"
+              className="min-w-0 truncate text-lg font-semibold"
+            >
+              {(name) => name}
+            </Swap>
             <span className="ml-auto">
               <ThemeToggle className="border border-border bg-card" />
             </span>

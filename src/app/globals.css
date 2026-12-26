@@ -294,6 +294,168 @@
   --sidebar-accent: var(--slate-4);
 }
 
+/* The curves and springs of src/lib/motion.ts for the browser's own animations, which cost a phone
+   nothing at the start of a page. A spring is given at even steps, and its duration goes with it. */
+@theme static {
+  --ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-flow: cubic-bezier(0.45, 0, 0.2, 1);
+  --ease-snappy: linear(
+    0,
+    0.041,
+    0.139,
+    0.266,
+    0.401,
+    0.531,
+    0.649,
+    0.749,
+    0.832,
+    0.896,
+    0.945,
+    0.979,
+    1.003,
+    1.017,
+    1.025,
+    1.028,
+    1.028,
+    1.026,
+    1.022,
+    1.019,
+    1.015,
+    1.011,
+    1.008,
+    1.006,
+    1
+  );
+  --ease-spring: linear(
+    0,
+    0.038,
+    0.132,
+    0.256,
+    0.392,
+    0.525,
+    0.647,
+    0.754,
+    0.842,
+    0.911,
+    0.964,
+    1.002,
+    1.026,
+    1.041,
+    1.048,
+    1.049,
+    1.046,
+    1.041,
+    1.035,
+    1.028,
+    1.022,
+    1.016,
+    1.011,
+    1.007,
+    1
+  );
+  --ease-soft: linear(
+    0,
+    0.047,
+    0.149,
+    0.271,
+    0.392,
+    0.502,
+    0.599,
+    0.68,
+    0.747,
+    0.801,
+    0.844,
+    0.879,
+    0.906,
+    0.927,
+    0.944,
+    0.957,
+    0.967,
+    0.974,
+    0.98,
+    0.985,
+    0.988,
+    0.991,
+    0.993,
+    0.995,
+    1
+  );
+  --ease-bouncy: linear(
+    0,
+    0.064,
+    0.228,
+    0.451,
+    0.691,
+    0.916,
+    1.101,
+    1.233,
+    1.307,
+    1.327,
+    1.302,
+    1.246,
+    1.172,
+    1.093,
+    1.021,
+    0.962,
+    0.921,
+    0.898,
+    0.893,
+    0.903,
+    0.922,
+    0.946,
+    0.972,
+    0.995,
+    1.014,
+    1.027,
+    1.034,
+    1.035,
+    1.031,
+    1.025,
+    1.017,
+    1.008,
+    1.001,
+    0.995,
+    0.991,
+    0.989,
+    0.989,
+    0.99,
+    0.992,
+    0.995,
+    1
+  );
+  --animate-unfold: unfold 0.3s var(--ease-expressive);
+  --animate-fold: fold 0.3s var(--ease-expressive) forwards;
+  --animate-ring: ring 0.5s ease-in-out;
+}
+/* Opens and closes something as high as what is in it. For a grid with one row. */
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes fold {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+/* A bell that is touched. */
+@keyframes ring {
+  20% {
+    rotate: -16deg;
+  }
+  40% {
+    rotate: 12deg;
+  }
+  60% {
+    rotate: -8deg;
+  }
+  80% {
+    rotate: 4deg;
+  }
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

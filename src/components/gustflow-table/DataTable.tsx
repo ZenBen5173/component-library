@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CalendarCheck2,
   CalendarDays,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DialogNotLoaded, NotLoaded, orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./shims";
 import {
@@ -65,16 +66,54 @@ import { readImport } from "./importRows";
 import { copyRows, downloadCsv, downloadJson, downloadXlsx, printRows } from "./exportCsv";
 
 // The browser gets a layout when a view uses it. Most lists only ever show the table.
-const CalendarView = dynamic(() => import("./components/CalendarView").then((m) => m.CalendarView));
-const ChartView = dynamic(() => import("./components/ChartView").then((m) => m.ChartView));
-const TimelineView = dynamic(() => import("./components/TimelineView").then((m) => m.TimelineView));
-const BoardView = dynamic(() => import("./components/Views").then((m) => m.BoardView));
-const GalleryView = dynamic(() => import("./components/Views").then((m) => m.GalleryView));
-const ListView = dynamic(() => import("./components/Views").then((m) => m.ListView));
-const CatalogueGrid = dynamic(() =>
-  import("./components/CatalogueGrid").then((m) => m.CatalogueGrid),
+const CalendarView = dynamic(() =>
+  orElse(
+    import("./components/CalendarView").then((m) => m.CalendarView),
+    NotLoaded,
+  ),
 );
-const TypeDialog = dynamic(() => import("./components/TypeDialog").then((m) => m.TypeDialog));
+const ChartView = dynamic(() =>
+  orElse(
+    import("./components/ChartView").then((m) => m.ChartView),
+    NotLoaded,
+  ),
+);
+const TimelineView = dynamic(() =>
+  orElse(
+    import("./components/TimelineView").then((m) => m.TimelineView),
+    NotLoaded,
+  ),
+);
+const BoardView = dynamic(() =>
+  orElse(
+    import("./components/Views").then((m) => m.BoardView),
+    NotLoaded,
+  ),
+);
+const GalleryView = dynamic(() =>
+  orElse(
+    import("./components/Views").then((m) => m.GalleryView),
+    NotLoaded,
+  ),
+);
+const ListView = dynamic(() =>
+  orElse(
+    import("./components/Views").then((m) => m.ListView),
+    NotLoaded,
+  ),
+);
+const CatalogueGrid = dynamic(() =>
+  orElse(
+    import("./components/CatalogueGrid").then((m) => m.CatalogueGrid),
+    NotLoaded,
+  ),
+);
+const TypeDialog = dynamic(() =>
+  orElse(
+    import("./components/TypeDialog").then((m) => m.TypeDialog),
+    DialogNotLoaded,
+  ),
+);
 
 const DEFAULT_WIDTH = 150;
 const ACTIONS_WIDTH = 80;
@@ -1180,60 +1219,63 @@ export function DataTable({
                 aria-colcount={shownColumns.length}
                 style={{ minWidth: "var(--wt)" }}
               >
-                <ColumnHeaderRow
-                  selectionHeader={
-                    bulkActions ? (
-                      <div
-                        role="columnheader"
-                        className="flex shrink-0 items-center justify-center border-r border-[var(--border)] px-2"
-                        style={{ width: TICK_WIDTH }}
-                      >
-                        <Checkbox
-                          aria-label="Select all"
-                          checked={allTicked}
-                          onCheckedChange={allTicked === true ? state.clearTicks : state.tickAll}
-                          animateIn={false}
-                        />
-                      </div>
-                    ) : undefined
-                  }
-                  columns={shownColumns}
-                  widths={widths}
-                  sort={view.sort}
-                  toggleSort={state.toggleSort}
-                  rules={view.rules}
-                  onFilterColumn={filterColumn}
-                  toggleColumn={state.toggleColumn}
-                  wrapped={wrapped}
-                  toggleWrap={state.toggleWrap}
-                  onResize={resize}
-                  setColumnOrder={(order) => state.set({ order })}
-                  columnOrder={view.order}
-                  frozen={frozen}
-                  locked={locked}
-                  bodyRef={scrollRef}
-                  groupBy={state.groupBy}
-                  setGroupBy={state.setGroupBy}
-                  looks={look.looks}
-                  titleKey={titleKey}
-                  onLook={look.change}
-                  givenType={givenType}
-                  onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
-                  onChangeType={
-                    editColumn && canChangeType
-                      ? (key, type: ColumnType) =>
-                          // A total over what is now text means nothing.
-                          editColumn(key, (c) => ({
-                            type,
-                            aggregate: type === "number" ? c.aggregate : undefined,
-                          }))
-                      : undefined
-                  }
-                  onSetIcon={editColumn && ((key, icon) => editColumn(key, () => ({ icon })))}
-                  onSetIdPrefix={
-                    editColumn && ((key, idPrefix) => editColumn(key, () => ({ idPrefix })))
-                  }
-                />
+                {/* Each part starts by itself, so a phone can answer a tap in between. None of them waits. */}
+                <Suspense>
+                  <ColumnHeaderRow
+                    selectionHeader={
+                      bulkActions ? (
+                        <div
+                          role="columnheader"
+                          className="flex shrink-0 items-center justify-center border-r border-[var(--border)] px-2"
+                          style={{ width: TICK_WIDTH }}
+                        >
+                          <Checkbox
+                            aria-label="Select all"
+                            checked={allTicked}
+                            onCheckedChange={allTicked === true ? state.clearTicks : state.tickAll}
+                            animateIn={false}
+                          />
+                        </div>
+                      ) : undefined
+                    }
+                    columns={shownColumns}
+                    widths={widths}
+                    sort={view.sort}
+                    toggleSort={state.toggleSort}
+                    rules={view.rules}
+                    onFilterColumn={filterColumn}
+                    toggleColumn={state.toggleColumn}
+                    wrapped={wrapped}
+                    toggleWrap={state.toggleWrap}
+                    onResize={resize}
+                    setColumnOrder={(order) => state.set({ order })}
+                    columnOrder={view.order}
+                    frozen={frozen}
+                    locked={locked}
+                    bodyRef={scrollRef}
+                    groupBy={state.groupBy}
+                    setGroupBy={state.setGroupBy}
+                    looks={look.looks}
+                    titleKey={titleKey}
+                    onLook={look.change}
+                    givenType={givenType}
+                    onRename={editColumn && ((key, label) => editColumn(key, () => ({ label })))}
+                    onChangeType={
+                      editColumn && canChangeType
+                        ? (key, type: ColumnType) =>
+                            // A total over what is now text means nothing.
+                            editColumn(key, (c) => ({
+                              type,
+                              aggregate: type === "number" ? c.aggregate : undefined,
+                            }))
+                        : undefined
+                    }
+                    onSetIcon={editColumn && ((key, icon) => editColumn(key, () => ({ icon })))}
+                    onSetIdPrefix={
+                      editColumn && ((key, idPrefix) => editColumn(key, () => ({ idPrefix })))
+                    }
+                  />
+                </Suspense>
                 {loading ? (
                   Array.from({ length: 5 }, (_, i) => (
                     <div key={i} role="row" className="flex border-t border-[var(--border)]">
@@ -1251,29 +1293,31 @@ export function DataTable({
                     </div>
                   ))
                 ) : rows.length > 0 ? (
-                  <TableBody
-                    // A view opens at its top, not where the last one was scrolled to.
-                    key={viewKey}
-                    scroller={scrollRef}
-                    rows={rows}
-                    groups={state.groupColumn ? state.groups : null}
-                    groupLabels={groupLabels}
-                    collapsed={state.collapsed}
-                    onToggleGroup={state.toggleGroup}
-                    rowId={rowId}
-                    rowClassName={rowClassName}
-                    columns={shownColumns}
-                    shown={windowed}
-                    ticked={canTick ? state.ticked : NO_TICKS}
-                    wrapped={wrapped}
-                    titleKey={titleKey}
-                    frozen={frozen}
-                    actions={actions}
-                    more={remote?.more}
-                    onEnd={
-                      remote && !remote.waiting && !remote.problem ? remote.loadMore : undefined
-                    }
-                  />
+                  <Suspense>
+                    <TableBody
+                      // A view opens at its top, not where the last one was scrolled to.
+                      key={viewKey}
+                      scroller={scrollRef}
+                      rows={rows}
+                      groups={state.groupColumn ? state.groups : null}
+                      groupLabels={groupLabels}
+                      collapsed={state.collapsed}
+                      onToggleGroup={state.toggleGroup}
+                      rowId={rowId}
+                      rowClassName={rowClassName}
+                      columns={shownColumns}
+                      shown={windowed}
+                      ticked={canTick ? state.ticked : NO_TICKS}
+                      wrapped={wrapped}
+                      titleKey={titleKey}
+                      frozen={frozen}
+                      actions={actions}
+                      more={remote?.more}
+                      onEnd={
+                        remote && !remote.waiting && !remote.problem ? remote.loadMore : undefined
+                      }
+                    />
+                  </Suspense>
                 ) : null}
               </div>
               {!loading && rows.length === 0 && <div className="sticky left-0">{nothing}</div>}

@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useSteadyCallback } from "../useDataTable";
 import type { ColumnDef, TypePreview } from "../types";
-import { TYPE_META } from "./PropertyMenu";
+import { TYPE_META } from "../column-icons";
 
 const n = (count: number) => count.toLocaleString("en");
 const FAILED = "The values could not be counted. Please try again.";

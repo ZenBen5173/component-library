@@ -1,9 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, Lock } from "lucide-react";
-import { iconNames } from "lucide-react/dynamic";
 import {
   CHANGEABLE_COLUMN_TYPES,
   type ColumnDef,
@@ -12,10 +12,11 @@ import {
   type ColumnType,
   type SortDir,
 } from "../types";
+import { columnIconName, columnTypeName, TYPE_META } from "../column-icons";
 import { DISPLAY_META, displaysOf } from "../looks";
 import { Button } from "@/components/ui/button";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
-import { IconPicker } from "@/components/ui/icon-picker";
+import { NotLoaded, orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,66 +28,16 @@ import { cn } from "@/lib/utils";
  * submenu arrow where there is more.
  */
 
-/**
- * Each type's icon, as a lucide *name* rather than a component.
- *
- * Names, because every icon in the menu and in the headings is rendered
- * through AnimatedLucide — which loads by name. Holding components here meant
- * a column with a chosen icon animated and a column relying on its type's
- * default did not, which is the inconsistency that showed.
- */
-export const TYPE_META: Record<string, { label: string; icon: string }> = {
-  text: { label: "Text", icon: "align-left" },
-  number: { label: "Number", icon: "hash" },
-  select: { label: "Select", icon: "circle-chevron-down" },
-  multi_select: { label: "Multi-select", icon: "list" },
-  status: { label: "Status", icon: "circle-dashed" },
-  date: { label: "Date", icon: "calendar-days" },
-  person: { label: "Person", icon: "users" },
-  files: { label: "Files & media", icon: "paperclip" },
-  checkbox: { label: "Checkbox", icon: "square-check" },
-  url: { label: "URL", icon: "link" },
-  email: { label: "Email", icon: "at-sign" },
-  phone: { label: "Phone", icon: "phone" },
-  created_time: { label: "Created time", icon: "clock" },
-  created_by: { label: "Created by", icon: "circle-user" },
-  last_edited_time: { label: "Last edited time", icon: "clock" },
-  last_edited_by: { label: "Last edited by", icon: "circle-user" },
-  button: { label: "Button", icon: "mouse-pointer-click" },
-  place: { label: "Place", icon: "map-pin" },
-  id: { label: "ID", icon: "id-card" },
-  // The older names, so a column declared before these existed still shows
-  // something sensible at the top of its menu.
-  title: { label: "Text", icon: "align-left" },
-  boolean: { label: "Checkbox", icon: "square-check" },
-  badge: { label: "Select", icon: "circle-chevron-down" },
-  department: { label: "Multi-select", icon: "list" },
-  record: { label: "Text", icon: "align-left" },
-  priority: { label: "Select", icon: "circle-chevron-down" },
-  role: { label: "Select", icon: "circle-chevron-down" },
-  actions: { label: "Actions", icon: "mouse-pointer-click" },
-};
-
-/** A saved icon may be gone from a later version of the icon set. */
-const KNOWN = new Set<string>(iconNames);
-
-/** The icon a column shows: the one it was given, else its type's. */
-export function columnIconName(column: { type: string; icon?: string }): string {
-  const { icon } = column;
-  return icon && KNOWN.has(icon) ? icon : (TYPE_META[column.type]?.icon ?? "align-left");
-}
-
-/** The column's type in words, with how it is drawn when that is not the usual way. */
-export function columnTypeName(column: Pick<ColumnDef, "type" | "shownAs" | "display">): string {
-  const name = TYPE_META[column.type]?.label ?? "Text";
-  const as =
-    column.display === "plain"
-      ? undefined
-      : column.display
-        ? DISPLAY_META[column.display].as
-        : column.shownAs;
-  return as ? `${name}, shown as ${as}` : name;
-}
+// Only when somebody chooses an icon: it brings the names of all of them. `loading` keeps the wait to the
+// menu; without it the whole table would be hidden until the picker is there.
+const IconPicker = dynamic(
+  () =>
+    orElse(
+      import("@/components/ui/icon-picker").then((m) => m.IconPicker),
+      NotLoaded,
+    ),
+  { loading: () => null },
+);
 
 /**
  * A menu row. The row plays its icon, not the icon itself — a 16px glyph is

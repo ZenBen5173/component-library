@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type RefObject } from "react";
-import { motion, Reorder, useDragControls } from "motion/react";
+import dynamic from "next/dynamic";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -22,7 +22,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SPRING } from "@/lib/motion";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { prefersReducedMotion } from "@/lib/reduced-motion";
+import { orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { FIRST_VIEW, isBuiltIn, type Layout, type SavedView, type ViewChange } from "../types";
 
@@ -39,14 +41,15 @@ export const VIEW_NAME_MAX = 40;
 
 const ITEM =
   "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
-const TAB =
+export const NAV = "flex min-w-0 items-center gap-0.5 overflow-x-auto";
+export const TAB =
   "inline-flex h-8 max-w-52 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-const tabLook = (active: boolean) =>
+export const tabLook = (active: boolean) =>
   active
     ? "bg-accent font-medium text-foreground"
     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground";
 
-type TabsProps = {
+export type TabsProps = {
   views: SavedView[];
   active: SavedView;
   /** The layout a view opens in, for its icon. */
@@ -64,7 +67,7 @@ type TabsProps = {
   };
 };
 
-function TabFace({ view, layout, on }: { view: SavedView; layout: Layout; on: boolean }) {
+export function TabFace({ view, layout, on }: { view: SavedView; layout: Layout; on: boolean }) {
   const { icon: Icon } = LAYOUT_CHOICES[layout];
   return (
     <>
@@ -205,85 +208,12 @@ function ViewMenu({ onDone, ...p }: TabsProps & { onDone: () => void }) {
   );
 }
 
-/**
- * A tab that can be dragged along the row with a mouse. It stays inside the row and as readable as
- * before, the others slide out of its way, and it glides into its place when let go. By touch the
- * row scrolls instead, and the menu's Move left and Move right do the same job.
- */
-function EditableTab({
-  view,
-  row,
-  place,
-  onDropped,
-  ...p
-}: TabsProps & {
-  view: SavedView;
-  row: RefObject<HTMLDivElement | null>;
-  /** Changes only when a tab's place or width can have, so nothing else makes the tabs slide. */
-  place: string;
-  onDropped: () => void;
-}) {
+/** The open view's tab, which shows the view's menu to people who may change it. */
+export function ActiveTab({ children, ...p }: TabsProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  // Only a held tab has limits: they do not know that the row has scrolled, and would push the last
-  // tab over the one before it.
-  const [held, setHeld] = useState(false);
-  const moved = useRef(false);
-  const controls = useDragControls();
-  const active = view === p.active;
-  const tab = (
-    <Reorder.Item
-      as="button"
-      value={view.key}
-      type="button"
-      layout="position"
-      layoutDependency={place}
-      transition={SPRING.snappy}
-      dragListener={false}
-      dragControls={controls}
-      dragConstraints={held ? row : undefined}
-      dragElastic={0}
-      dragMomentum={false}
-      onPointerDown={(e) => {
-        moved.current = false;
-        if (e.pointerType !== "mouse" || e.button !== 0 || p.busy || isBuiltIn(view.key)) return;
-        setHeld(true);
-        controls.start(e);
-      }}
-      onPointerUp={() => setHeld(false)}
-      onDragStart={() => {
-        moved.current = true;
-        setDragging(true);
-      }}
-      onDragEnd={() => {
-        setDragging(false);
-        setHeld(false);
-        onDropped();
-      }}
-      // Letting go after a drag is not a click on the tab.
-      onClickCapture={(e) => {
-        if (!moved.current) return;
-        moved.current = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      aria-current={active ? "true" : undefined}
-      title={active && !dragging ? "View options" : undefined}
-      onClick={active ? undefined : () => p.onShow(view.key)}
-      className={cn(
-        TAB,
-        tabLook(active),
-        dragging &&
-          "cursor-grabbing bg-accent text-foreground hover:bg-accent focus-visible:ring-0",
-      )}
-    >
-      <TabFace view={view} layout={p.layoutOf(view)} on={active} />
-    </Reorder.Item>
-  );
-  if (!active) return tab;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{tab}</PopoverTrigger>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-1">
         <ViewMenu {...p} onDone={() => setOpen(false)} />
       </PopoverContent>
@@ -291,7 +221,62 @@ function EditableTab({
   );
 }
 
-function AddView({ layouts, busy, edit }: Pick<TabsProps, "layouts" | "busy" | "edit">) {
+/** Lets tabs slide to their new places when their order changes. */
+function useSlide(order: string) {
+  const row = useRef<HTMLDivElement>(null);
+  const places = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const before = places.current;
+    places.current = new Map();
+    for (const tab of row.current?.querySelectorAll<HTMLElement>("[data-view]") ?? []) {
+      const key = tab.dataset.view!;
+      const from = before.get(key);
+      places.current.set(key, tab.offsetLeft);
+      if (from === undefined || from === tab.offsetLeft || prefersReducedMotion()) continue;
+      tab.animate(
+        { translate: [`${from - tab.offsetLeft}px`, "0px"] },
+        { duration: 370, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      );
+    }
+  }, [order]);
+  return row;
+}
+
+/** On a phone a tab is not dragged: the row scrolls, and the menu has Move left and Move right. */
+function PlainTabs(p: TabsProps) {
+  const row = useSlide(p.edit ? p.views.map((v) => `${v.key} ${v.name}`).join() : "");
+  return (
+    <nav ref={row} aria-label="Views" className={cn("relative", NAV)}>
+      {p.views.map((v) => {
+        const active = v === p.active;
+        const menu = active && p.edit;
+        const tab = (
+          <button
+            key={v.key}
+            type="button"
+            data-view={v.key}
+            aria-current={active ? "true" : undefined}
+            title={menu ? "View options" : undefined}
+            onClick={menu ? undefined : () => p.onShow(v.key)}
+            className={cn(TAB, tabLook(active))}
+          >
+            <TabFace view={v} layout={p.layoutOf(v)} on={active} />
+          </button>
+        );
+        return menu ? (
+          <ActiveTab key={v.key} {...p}>
+            {tab}
+          </ActiveTab>
+        ) : (
+          tab
+        );
+      })}
+      {p.edit && <AddView layouts={p.layouts} busy={p.busy} edit={p.edit} />}
+    </nav>
+  );
+}
+
+export function AddView({ layouts, busy, edit }: Pick<TabsProps, "layouts" | "busy" | "edit">) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [layout, setLayout] = useState<Layout>(layouts[0]!);
@@ -364,61 +349,15 @@ function AddView({ layouts, busy, edit }: Pick<TabsProps, "layouts" | "busy" | "
   );
 }
 
-/** The tabs of people who may change views. The order they drag to is saved when they let go. */
-function EditableTabs(p: TabsProps) {
-  const row = useRef<HTMLDivElement>(null);
-  const [from, setFrom] = useState(p.views);
-  const [order, setOrder] = useState(() => p.views.map((v) => v.key));
-  if (from !== p.views) {
-    setFrom(p.views);
-    setOrder(p.views.map((v) => v.key));
-  }
-  const views = order.flatMap((key) => p.views.find((v) => v.key === key) ?? []);
-  const place = views.map((v) => `${v.key} ${v.name}`).join();
-  const dropped = () => {
-    if (order.some((key, i) => key !== p.views[i]?.key))
-      void p.edit!.change({ do: "order", keys: order });
-  };
-  return (
-    <Reorder.Group
-      as="div"
-      ref={row}
-      axis="x"
-      values={order}
-      onReorder={setOrder}
-      className="flex shrink-0 items-center gap-0.5"
-    >
-      {views.map((v) => (
-        <EditableTab key={v.key} {...p} view={v} row={row} place={place} onDropped={dropped} />
-      ))}
-    </Reorder.Group>
-  );
-}
+const DragTabs = dynamic(() =>
+  orElse(
+    import("./DragTabs").then((m) => m.DragTabs),
+    PlainTabs,
+  ),
+);
 
 /** The table's views as tabs. Clicking the open one shows its menu to people who may change it. */
 export function ViewTabs(p: TabsProps) {
-  return (
-    <motion.nav
-      layoutScroll
-      aria-label="Views"
-      className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
-    >
-      {p.edit ? (
-        <EditableTabs {...p} />
-      ) : (
-        p.views.map((v) => (
-          <button
-            key={v.key}
-            type="button"
-            aria-current={v === p.active ? "true" : undefined}
-            onClick={() => p.onShow(v.key)}
-            className={cn(TAB, tabLook(v === p.active))}
-          >
-            <TabFace view={v} layout={p.layoutOf(v)} on={v === p.active} />
-          </button>
-        ))
-      )}
-      {p.edit && <AddView layouts={p.layouts} busy={p.busy} edit={p.edit} />}
-    </motion.nav>
-  );
+  const phone = useIsMobile();
+  return p.edit && !phone ? <DragTabs {...p} /> : <PlainTabs {...p} />;
 }

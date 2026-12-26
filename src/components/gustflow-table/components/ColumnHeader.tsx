@@ -29,7 +29,8 @@ import type {
   FilterRule,
 } from "../types";
 import { AnimatedLucide, type IconHandle } from "@/components/ui/animated-lucide";
-import { PropertyMenu, columnIconName, columnTypeName, type GivenType } from "./PropertyMenu";
+import { columnIconName, columnTypeName } from "../column-icons";
+import { PropertyMenu, type GivenType } from "./PropertyMenu";
 import { widthStyle } from "./TableBody";
 
 /** Dragging moves along one line only, and never past the list it belongs to. */

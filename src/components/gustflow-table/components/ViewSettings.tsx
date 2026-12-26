@@ -8,7 +8,6 @@
  * Each section only shows when the page hands it in, so the same menu fits the table on its own and a page's board.
  */
 import { useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   ChevronLeft,
@@ -26,7 +25,7 @@ import {
 } from "lucide-react";
 import { Settings as Settings2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { tween } from "@/lib/motion";
+import { Swap } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 export type Choice = { value: string; label: string; icon?: LucideIcon };
@@ -164,12 +163,10 @@ export function ViewSettings(p: ViewSettingsProps) {
           on ? "bg-gold-solid" : "bg-muted-foreground/30",
         )}
       >
-        <motion.span
-          layout
-          transition={tween("fast")}
+        <span
           className={cn(
-            "absolute top-0.5 size-3 rounded-full bg-white shadow",
-            on ? "right-0.5" : "left-0.5",
+            "absolute left-0.5 top-0.5 size-3 rounded-full bg-white shadow transition-[translate] duration-200 ease-expressive motion-reduce:transition-none",
+            on && "translate-x-3",
           )}
         />
       </span>
@@ -191,7 +188,6 @@ export function ViewSettings(p: ViewSettingsProps) {
     </div>
   );
 
-  const picker = p.pickers?.find((x) => page === `pick-${x.key}`);
   const body: Partial<Record<Page, ReactNode>> = {
     main: (
       <>
@@ -375,24 +371,33 @@ export function ViewSettings(p: ViewSettingsProps) {
           <span className="flex-1">Paste rows</span>
           <span className="text-xs text-muted-foreground">from Excel</span>
         </button>
-        <AnimatePresence mode="wait">
-          {busy || msg ? (
-            <motion.p
-              key={busy ? "busy" : msg!.text}
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={tween("fast")}
-              className={cn(
-                "flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs",
-                busy ? "text-muted-foreground" : msg!.ok ? "text-primary" : "text-destructive",
-              )}
-            >
-              {!busy && msg!.ok ? <Check className="size-3.5" /> : null}
-              {busy ? "Reading…" : msg!.text}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
+        <Swap
+          // The kind goes with the words, so the old line keeps its look while it goes.
+          id={busy ? "busy:Reading…" : msg ? `${msg.ok ? "ok" : "bad"}:${msg.text}` : ""}
+          enter="animate-in fade-in-0 duration-200 ease-expressive motion-safe:slide-in-from-top-1"
+          leave="animate-out fade-out-0 fill-mode-forwards duration-200 ease-expressive"
+          className="block"
+        >
+          {(line) => {
+            if (!line) return null;
+            const kind = line.slice(0, line.indexOf(":"));
+            return (
+              <span
+                className={cn(
+                  "flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-xs",
+                  kind === "busy"
+                    ? "text-muted-foreground"
+                    : kind === "ok"
+                      ? "text-primary"
+                      : "text-destructive",
+                )}
+              >
+                {kind === "ok" ? <Check className="size-3.5" /> : null}
+                {line.slice(kind.length + 1)}
+              </span>
+            );
+          }}
+        </Swap>
         <p className="px-2 pb-1 pt-1 text-xs text-muted-foreground">First row = column names</p>
       </>
     ) : null,
@@ -408,6 +413,33 @@ export function ViewSettings(p: ViewSettingsProps) {
     !p.imports
   )
     return null;
+  const pageBody = (at: Page) => {
+    const picker = p.pickers?.find((x) => at === `pick-${x.key}`);
+    return picker ? (
+      <>
+        <Head title={picker.name} />
+        <div className="max-h-72 overflow-y-auto">
+          {picker.none !== undefined && (
+            <Pick on={picker.value === null} onClick={() => picker.onChange(null)}>
+              <span className="text-muted-foreground">{picker.none}</span>
+            </Pick>
+          )}
+          {picker.options.map((o) => (
+            <Pick
+              key={o.value}
+              on={o.value === picker.value}
+              icon={o.icon}
+              onClick={() => picker.onChange(o.value)}
+            >
+              {o.label}
+            </Pick>
+          ))}
+        </div>
+      </>
+    ) : (
+      body[at]
+    );
+  };
   return (
     <Popover
       open={open}
@@ -435,40 +467,24 @@ export function ViewSettings(p: ViewSettingsProps) {
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 overflow-hidden p-1">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={page}
-            initial={{ opacity: 0, x: page === "main" ? -8 : 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: page === "main" ? 8 : -8 }}
-            transition={tween("fast")}
-          >
-            {picker ? (
-              <>
-                <Head title={picker.name} />
-                <div className="max-h-72 overflow-y-auto">
-                  {picker.none !== undefined && (
-                    <Pick on={picker.value === null} onClick={() => picker.onChange(null)}>
-                      <span className="text-muted-foreground">{picker.none}</span>
-                    </Pick>
-                  )}
-                  {picker.options.map((o) => (
-                    <Pick
-                      key={o.value}
-                      on={o.value === picker.value}
-                      icon={o.icon}
-                      onClick={() => picker.onChange(o.value)}
-                    >
-                      {o.label}
-                    </Pick>
-                  ))}
-                </div>
-              </>
-            ) : (
-              body[page]
-            )}
-          </motion.div>
-        </AnimatePresence>
+        <Swap
+          id={page}
+          enter={cn(
+            "animate-in fade-in-0 duration-200 ease-expressive",
+            page === "main"
+              ? "motion-safe:slide-in-from-left-2"
+              : "motion-safe:slide-in-from-right-2",
+          )}
+          leave={cn(
+            "animate-out fade-out-0 fill-mode-forwards duration-200 ease-expressive",
+            page === "main"
+              ? "motion-safe:slide-out-to-right-2"
+              : "motion-safe:slide-out-to-left-2",
+          )}
+          className="block"
+        >
+          {pageBody}
+        </Swap>
       </PopoverContent>
     </Popover>
   );

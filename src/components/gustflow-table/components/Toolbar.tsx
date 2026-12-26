@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { Filter as Funnel } from "lucide-react";
 import {
   Search,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { ViewSettings, type ViewSettingsProps } from "./ViewSettings";
 import type { ColumnDef } from "../types";
+import { Present } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 export type ToolbarViewType = "table" | "kanban" | "calendar";
@@ -150,19 +150,11 @@ export function Toolbar({
         {/* Search */}
         {/* the search icon grows into the box. The box widens out of the icon, the icon rides to its
             left edge and stays there, and the text box fades in once there is room to type. */}
-        <motion.div
-          initial={false}
-          animate={{
-            width: searchOpen
-              ? Math.min(
-                  240,
-                  Math.round((typeof window === "undefined" ? 400 : window.innerWidth) * 0.62),
-                )
-              : 32,
-          }}
-          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+        <div
+          data-search
           className={cn(
-            "relative flex h-8 shrink-0 items-center overflow-hidden rounded-md border transition-colors duration-200",
+            "relative flex h-8 shrink-0 items-center overflow-hidden rounded-md border transition-[width,color,background-color,border-color] duration-[370ms] ease-snappy motion-reduce:transition-colors",
+            searchOpen ? "w-[min(240px,62vw)]" : "w-8",
             searchOpen
               ? "border-[var(--border)] bg-[var(--background)] focus-within:ring-2 focus-within:ring-accent"
               : "border-transparent",
@@ -187,35 +179,37 @@ export function Toolbar({
           >
             <Search className="h-4 w-4" />
           </button>
-          <AnimatePresence>
-            {searchOpen && (
-              <motion.input
-                key="search"
-                ref={searchInputRef}
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") toggleSearchOpen();
-                }}
-                // leaving an empty search box (a click anywhere else) folds it back to the icon;
-                // a click on the icon itself is left to the icon, or it would open again at once
-                onBlur={(e) => {
-                  if (
-                    !search.trim() &&
-                    !e.currentTarget.parentElement?.contains(e.relatedTarget as Node | null)
-                  )
-                    toggleSearchOpen();
-                }}
-                placeholder="Search..."
-                initial={{ opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: 0, transition: { delay: 0.08, duration: 0.18 } }}
-                exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                className="h-full w-full min-w-0 bg-transparent pl-8 pr-2.5 text-base sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
-              />
-            )}
-          </AnimatePresence>
-        </motion.div>
+          <Present
+            as="span"
+            show={searchOpen}
+            enter="animate-in fade-in-0 fill-mode-backwards delay-80 duration-180 motion-safe:slide-in-from-left-1.5"
+            leave="animate-out fade-out-0 fill-mode-forwards duration-80"
+            className="h-full w-full min-w-0"
+          >
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") toggleSearchOpen();
+              }}
+              // leaving an empty search box (a click anywhere else) folds it back to the icon;
+              // a click on the icon itself is left to the icon, or it would open again at once
+              onBlur={(e) => {
+                if (
+                  !search.trim() &&
+                  !e.currentTarget
+                    .closest("[data-search]")
+                    ?.contains(e.relatedTarget as Node | null)
+                )
+                  toggleSearchOpen();
+              }}
+              placeholder="Search..."
+              className="h-full w-full min-w-0 bg-transparent pl-8 pr-2.5 text-base sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
+            />
+          </Present>
+        </div>
 
         {/* Sort and filter. The bar under the toolbar shows what is applied;
             these are how you apply the first one, since a bar with nothing in

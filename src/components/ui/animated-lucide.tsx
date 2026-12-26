@@ -2,13 +2,36 @@
 
 import {
   forwardRef,
+  lazy,
+  Suspense,
   useCallback,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { DynamicIcon, type IconName } from "lucide-react/dynamic";
+import {
+  AlignLeft,
+  AtSign,
+  CalendarDays,
+  CircleChevronDown,
+  CircleDashed,
+  CircleUser,
+  Clock,
+  Hash,
+  IdCard,
+  Link,
+  List,
+  MapPin,
+  MousePointerClick,
+  Paperclip,
+  Phone,
+  SquareCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { IconName } from "lucide-react/dynamic";
+import { Nothing, orElse } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE } from "@/lib/motion";
 
@@ -31,6 +54,37 @@ import { DURATION, EASE } from "@/lib/motion";
  * hand-built icons expose, so a row can drive the icon it contains rather than
  * making you hover the 16px glyph itself.
  */
+
+/** The icons of the column types, which every table shows. They come with the page. */
+const COMMON = new Map<string, LucideIcon>(
+  Object.entries({
+    "align-left": AlignLeft,
+    "at-sign": AtSign,
+    "calendar-days": CalendarDays,
+    "circle-chevron-down": CircleChevronDown,
+    "circle-dashed": CircleDashed,
+    "circle-user": CircleUser,
+    clock: Clock,
+    hash: Hash,
+    "id-card": IdCard,
+    link: Link,
+    list: List,
+    "map-pin": MapPin,
+    "mouse-pointer-click": MousePointerClick,
+    paperclip: Paperclip,
+    phone: Phone,
+    "square-check": SquareCheck,
+    users: Users,
+  }),
+);
+
+/** Any other of the eighteen hundred. The list of them alone is slow to read on a phone, so it waits. */
+const AnyIcon = lazy(async () => ({
+  default: await orElse(
+    import("./any-icon").then((m) => m.default),
+    Nothing,
+  ),
+}));
 
 export type IconHandle = {
   startAnimation: () => void;
@@ -61,7 +115,7 @@ export const AnimatedLucide = forwardRef<
   /**
    * Normalise every shape's path length.
    *
-   * It cannot simply be done on mount: DynamicIcon fetches the icon module, so
+   * It cannot simply be done on mount: a rare icon is fetched, so
    * on the first pass there is no SVG to mark up yet and the attributes would
    * land nowhere. The observer waits for it to arrive, marks it, and stops.
    */
@@ -91,6 +145,18 @@ export const AnimatedLucide = forwardRef<
 
   useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }), [start, stop]);
 
+  const Common = COMMON.get(name);
+  const drawn = {
+    size,
+    className: cn(
+      playing &&
+        "[&_*]:[stroke-dasharray:1] [&_*]:[animation:icon-draw_var(--icon-draw-duration)_var(--icon-draw-ease)_forwards]",
+    ),
+    style: {
+      "--icon-draw-ease": `cubic-bezier(${EASE.standard.join(",")})`,
+    } as React.CSSProperties,
+  };
+
   return (
     <span
       ref={hostRef}
@@ -108,19 +174,13 @@ export const AnimatedLucide = forwardRef<
         } as React.CSSProperties
       }
     >
-      <DynamicIcon
-        name={name}
-        size={size}
-        className={cn(
-          playing &&
-            "[&_*]:[stroke-dasharray:1] [&_*]:[animation:icon-draw_var(--icon-draw-duration)_var(--icon-draw-ease)_forwards]",
-        )}
-        style={
-          {
-            "--icon-draw-ease": `cubic-bezier(${EASE.standard.join(",")})`,
-          } as React.CSSProperties
-        }
-      />
+      {Common ? (
+        <Common {...drawn} />
+      ) : (
+        <Suspense fallback={<span style={{ width: size, height: size }} />}>
+          <AnyIcon name={name} {...drawn} />
+        </Suspense>
+      )}
     </span>
   );
 });

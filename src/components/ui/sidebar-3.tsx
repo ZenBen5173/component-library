@@ -11,8 +11,7 @@
  *   page name takes its place. The choice is kept per device.
  * - Phone: no menu on the page; a top bar with ☰ slides the menu over the page.
  */
-import dynamic from "next/dynamic";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Menu, PanelLeft, Search, type LucideIcon } from "lucide-react";
 import {
   SidebarContent,
@@ -52,11 +51,11 @@ export type Sidebar3Group = {
 };
 
 // Only when somebody searches: it is on every page and mostly stays closed.
-const SearchModal = dynamic(() =>
+const SearchModal = lazy(() =>
   orElse(
     import("@/components/ui/search-modal").then((m) => m.SearchModal),
     DialogNotLoaded,
-  ),
+  ).then((part) => ({ default: part })),
 );
 
 export interface Sidebar3Props {
@@ -553,21 +552,24 @@ function Frame({
       </div>
 
       {searchUsed ? (
-        <SearchModal
-          modal
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          placeholder="Go to a page…"
-          tags={[]}
-          quickActions={[]}
-          files={[]}
-          results={pages as SearchResult[]}
-          onSelectResult={(r) => {
-            setSearchOpen(false);
-            go((r as SearchResult & { id: string }).id);
-          }}
-          overlayClassName="z-[60]"
-        />
+        // Around it alone, or the whole page waits for its file.
+        <Suspense>
+          <SearchModal
+            modal
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            placeholder="Go to a page…"
+            tags={[]}
+            quickActions={[]}
+            files={[]}
+            results={pages as SearchResult[]}
+            onSelectResult={(r) => {
+              setSearchOpen(false);
+              go((r as SearchResult & { id: string }).id);
+            }}
+            overlayClassName="z-[60]"
+          />
+        </Suspense>
       ) : null}
     </div>
   );

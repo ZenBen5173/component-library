@@ -64,19 +64,21 @@ export function headingWidth({ label, type, sortable }: ColumnDef): number {
   return Math.ceil(letters + extras);
 }
 
+/** How wide the columns are together, how many of them grow, and how much those can give. */
+const roomOf = (fixed: number[], least: (number | null)[], other: number) => ({
+  sum: fixed.reduce((a, b) => a + b, other),
+  growing: least.filter((w) => w != null).length,
+  slack: fixed.reduce((a, w, i) => a + (least[i] == null ? 0 : Math.max(0, w - least[i]!)), 0),
+});
+
 /**
  * Column widths for a box this wide. `least` holds, for a column that grows, how narrow it may get, and
  * null for the others. Growing columns share the room left over. When the columns are only a little
  * too wide they give way instead, but never when the table would have to scroll all the same.
  */
 export function fitWidths(fixed: number[], least: (number | null)[], box: number, other = 0) {
-  const sum = fixed.reduce((a, b) => a + b, other);
+  const { sum, growing, slack } = roomOf(fixed, least, other);
   const spare = box - sum;
-  const growing = least.filter((w) => w != null).length;
-  const slack = fixed.reduce(
-    (a, w, i) => a + (least[i] == null ? 0 : Math.max(0, w - least[i]!)),
-    0,
-  );
   if (!box || !growing || !spare || -spare > slack) return { widths: fixed, total: sum };
   const widths = fixed.map((w, i) => {
     if (least[i] == null) return w;
@@ -85,4 +87,24 @@ export function fitWidths(fixed: number[], least: (number | null)[], box: number
       : w - (Math.max(0, w - least[i]!) * -spare) / slack;
   });
   return { widths, total: Math.min(box, Math.ceil(widths.reduce((a, b) => a + b, other))) };
+}
+
+/**
+ * The same widths in CSS, for a server that does not know how wide the box is. The browser then draws the
+ * columns right the first time, and nothing moves once the box is measured. The box is the nearest
+ * container, less its two borders.
+ */
+export function fitWidthsInCss(fixed: number[], least: (number | null)[], other = 0) {
+  const { sum, growing, slack } = roomOf(fixed, least, other);
+  if (!growing) return { widths: fixed.map((w) => `${w}px`), total: `${sum}px` };
+  const spare = `(100cqw - 2px - ${sum}px)`;
+  const missing = `max(0px, 0px - ${spare})`;
+  // Nothing as soon as more is missing than the columns can give: then the table scrolls all the same.
+  const canGive = `max(0px, (${slack + 0.02}px - ${missing}) * 99999)`;
+  const widths = fixed.map((w, i) => {
+    if (least[i] == null) return `${w}px`;
+    const part = slack ? Math.max(0, w - least[i]!) / slack : 0;
+    return `calc(${w}px + round(down, max(0px, ${spare}) / ${growing}, 1px) - min(${missing} * ${part}, ${canGive}))`;
+  });
+  return { widths, total: `calc(${sum}px - min(${missing}, ${canGive}))` };
 }

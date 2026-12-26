@@ -39,7 +39,7 @@ import { useLooks } from "./useLooks";
 import { asType, Currency } from "./looks";
 import { ruleFits, targetsOf, whyFixed } from "./convert";
 import { previewType, useConversions, withGivenRows } from "./useConversions";
-import { fitWidths, fullOrder, headingWidth, ownView } from "./view";
+import { fitWidths, fitWidthsInCss, fullOrder, headingWidth, ownView } from "./view";
 import { holdsMoments, useInBrowser } from "./columnTypes";
 import { DATED, type Row } from "./rows";
 import { aroundDays, calendarOf, windowOf } from "./dates";
@@ -778,25 +778,25 @@ export function DataTable({
     watch.observe(el);
     return () => watch.disconnect();
   }, [isTable]);
-  const { widths, total } = useMemo(() => {
+  const { widths, widthVars } = useMemo(() => {
     const fixed = shownColumns.map((c) => widthOf(c, view.widths));
-    return fitWidths(
-      fixed,
-      shownColumns.map((c, i) =>
-        c.grow && view.widths[c.key] == null ? Math.max(headingWidth(c), fixed[i]! * 0.75) : null,
-      ),
-      boxWidth,
-      ticking,
+    const least = shownColumns.map((c, i) =>
+      c.grow && view.widths[c.key] == null ? Math.max(headingWidth(c), fixed[i]! * 0.75) : null,
     );
+    const fit = fitWidths(fixed, least, boxWidth, ticking);
+    const drawn = boxWidth
+      ? { widths: fit.widths.map((w) => `${w}px`), total: `${fit.total}px` }
+      : fitWidthsInCss(fixed, least, ticking);
+    return {
+      widths: fit.widths,
+      widthVars: {
+        ...Object.fromEntries(drawn.widths.map((w, i) => [widthVar(i), w])),
+        "--wt": drawn.total,
+        // What the first widths are worked out from.
+        containerType: boxWidth ? undefined : "inline-size",
+      } as CSSProperties,
+    };
   }, [shownColumns, view.widths, boxWidth, ticking]);
-  const widthVars = useMemo(
-    () =>
-      ({
-        ...Object.fromEntries(widths.map((w, i) => [widthVar(i), `${w}px`])),
-        "--wt": `${total}px`,
-      }) as CSSProperties,
-    [widths, total],
-  );
   /**
    * While the edge is dragged only that column's own cells are touched, straight in the page: about
    * twenty of them. The view changes once, when it is let go.

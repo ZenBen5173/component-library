@@ -214,7 +214,10 @@ export const KanbanProvider = <
 
   const sensors = useSensors(
     useSensor(MouseSensor),
-    useSensor(TouchSensor),
+    // Hold a card to drag it, so a swipe over the cards still scrolls.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 8 },
+    }),
     useSensor(KeyboardSensor)
   );
 

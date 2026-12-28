@@ -33,7 +33,7 @@ export function CalendarHeader() {
   return (
     <div className="flex flex-col gap-4 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
       <motion.div
-        className="flex items-center gap-3"
+        className="flex min-w-0 items-center gap-3"
         variants={slideFromLeft}
         initial="initial"
         animate="animate"

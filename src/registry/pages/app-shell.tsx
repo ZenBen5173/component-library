@@ -687,7 +687,7 @@ function BoardView() {
       columns={BOARD_COLUMNS}
       data={tasks}
       onDataChange={setTasks}
-      className="gap-3"
+      className="auto-cols-[minmax(11rem,1fr)] gap-3 overflow-x-auto"
     >
       {(column) => (
         <KanbanBoard id={column.id} key={column.id}>
@@ -765,18 +765,21 @@ export default function AppShell() {
             and content sit under it. SidebarTrigger needs the provider's
             context, so the bar cannot live outside it. */}
         <div className="flex h-dvh w-full flex-col">
-          <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-            <div className="flex w-[calc(var(--sidebar-width)-1rem)] shrink-0 items-center gap-2">
+          <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-4">
+            <div className="flex shrink-0 items-center gap-2 md:w-[calc(var(--sidebar-width)-1rem)]">
               <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary font-display text-[11px] font-bold text-primary-foreground">
                 m
               </span>
-              <span className="truncate font-display text-sm font-semibold">
+              <span className="hidden truncate font-display text-sm font-semibold sm:inline">
                 myTask
               </span>
             </div>
 
             <SidebarTrigger />
-            <Breadcrumb items={[{ label: "Tasks", href: "#" }, { label: "Today" }]} />
+            <Breadcrumb
+              className="shrink-0"
+              items={[{ label: "Tasks", href: "#" }, { label: "Today" }]}
+            />
 
             {/* A real search field rather than an icon — it is the fastest
                 route to anything here, so it should look like a destination. */}
@@ -886,7 +889,7 @@ export default function AppShell() {
           </SidebarFooter>
         </Sidebar>
 
-        <SidebarInset className="bg-transparent">
+        <SidebarInset className="min-w-0 bg-transparent">
           <div ref={scroller} className="relative flex-1 overflow-y-auto">
 
             <div className="relative mx-auto max-w-6xl px-6 py-7">

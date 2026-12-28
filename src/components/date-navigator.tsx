@@ -42,7 +42,7 @@ export function DateNavigator({ view, events }: IProps) {
 
   return (
     <div className="space-y-0.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <motion.span
           className="text-lg font-semibold"
           initial={{ x: -20, opacity: 0 }}
@@ -69,7 +69,7 @@ export function DateNavigator({ view, events }: IProps) {
         <MotionButton
           variant="outline"
           size="icon"
-          className="h-6 w-6"
+          className="h-6 w-6 shrink-0"
           onClick={handlePrevious}
           variants={buttonHover}
           whileHover="hover"
@@ -90,7 +90,7 @@ export function DateNavigator({ view, events }: IProps) {
         <MotionButton
           variant="outline"
           size="icon"
-          className="h-6 w-6"
+          className="h-6 w-6 shrink-0"
           onClick={handleNext}
           variants={buttonHover}
           whileHover="hover"

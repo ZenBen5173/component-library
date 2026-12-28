@@ -86,7 +86,7 @@ function Views() {
                   <AnimatePresence initial={false}>
                     {isActive && (
                       <motion.span
-                        className="font-medium"
+                        className="font-medium max-[359px]:hidden"
                         initial={{ opacity: 0, scaleX: 0.8 }}
                         animate={{ opacity: 1, scaleX: 1 }}
                         transition={{ duration: DURATION.fast, ease: "easeOut" }}

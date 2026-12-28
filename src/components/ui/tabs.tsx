@@ -30,7 +30,9 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        // On a phone, tabs without room are swiped sideways and do not run off the screen.
+        default:
+          "bg-muted max-sm:max-w-full max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none]",
         line: "gap-1 bg-transparent",
       },
     },

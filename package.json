@@ -36,6 +36,7 @@
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.10",
     "@types/imagesloaded": "^4.1.7",
+    "@vercel/analytics": "^2.0.1",
     "canvas": "^3.2.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

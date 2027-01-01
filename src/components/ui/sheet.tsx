@@ -44,18 +44,34 @@ function SheetOverlay({
   )
 }
 
+/** Where a window of the page itself is drawn. `contents`, so the spacing of what is around it does not move it. */
+function SheetInPage({ children }: { children?: React.ReactNode }) {
+  return (
+    <div data-slot="sheet-in-page" className="contents">
+      {children}
+    </div>
+  )
+}
+
 function SheetContent({
   className,
   children,
   side = "right",
   showCloseButton = true,
+  inPage = false,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  /**
+   * Part of the page the server sends, for a window that is open from the start. Without it the window
+   * waits for the JavaScript. Keep it the same while the window is open, or what was typed is lost.
+   */
+  inPage?: boolean
 }) {
+  const Place = inPage ? SheetInPage : SheetPortal
   return (
-    <SheetPortal>
+    <Place>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
@@ -81,7 +97,7 @@ function SheetContent({
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Content>
-    </SheetPortal>
+    </Place>
   )
 }
 

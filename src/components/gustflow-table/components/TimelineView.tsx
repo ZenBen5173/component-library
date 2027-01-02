@@ -589,9 +589,7 @@ export function TimelineView({
         <div
           ref={box}
           onScroll={() => tip.current?.follow(box.current!, headHeight)}
-          className="overflow-x-hidden overflow-y-auto rounded-lg [overflow-anchor:none] [scrollbar-gutter:stable] border border-border bg-card"
-          // The room of the scrollbar is always kept, as bars would jump when it comes or goes. The
-          // ground of the days goes on behind it.
+          className="overflow-x-hidden overflow-y-auto rounded-lg [overflow-anchor:none] border border-border bg-card"
           style={{
             maxHeight: BOX_HEIGHT,
             backgroundImage: `linear-gradient(var(--color-muted) ${headHeight - 1}px, var(--color-border) 0 ${headHeight}px, transparent 0)`,

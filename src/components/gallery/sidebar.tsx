@@ -124,7 +124,7 @@ export function Sidebar({ categories }: { categories: SidebarCategory[] }) {
         ref={navRef}
         onPointerOver={trackRow}
         onPointerLeave={() => setGlide(null)}
-        className="scrollbar-thin relative flex-1 overflow-y-auto py-2"
+        className="relative flex-1 overflow-y-auto py-2"
       >
         <motion.span
           aria-hidden

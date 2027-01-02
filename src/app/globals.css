@@ -763,13 +763,6 @@
   }
 }
 
-@layer utilities {
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-g-line) transparent;
-  }
-}
-
 /* Shiki emits both light and dark token colors; swap them with the theme. */
 .shiki,
 .shiki span {
@@ -838,16 +831,14 @@
   [data-icon-draw] * { animation: none !important; stroke-dashoffset: 0 !important; }
 }
 
-/* The table's own scrollbar is drawn by ScrollRail, below the totals row,
-   rather than by the browser between the last row and the totals. The
-   element still scrolls — only the native bar is hidden. */
-.no-native-scrollbar {
+/* No scrollbar is ever seen, in any box or on the page. Everything still scrolls by wheel, touch and
+   keyboard, and ScrollMore (components/scroll-more.tsx) shows where a box goes on sideways. Outside
+   the layers, so no class brings one back. */
+* {
   scrollbar-width: none;
-  -ms-overflow-style: none;
 }
-.no-native-scrollbar::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+*::-webkit-scrollbar {
+  display: none;
 }
 
 /* Walks the bright segment of a MathCurveLoader around its curve. Every path

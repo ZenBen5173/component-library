@@ -38,7 +38,7 @@ export default async function GalleryLayout({
             })),
           }))}
         />
-        <main className="scrollbar-thin flex-1 overflow-y-auto">{children}</main>
+        <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>
   );

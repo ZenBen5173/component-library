@@ -47,7 +47,7 @@ import { chartAsks, measureName } from "./chart";
 import { useToday } from "./components/periods";
 import { Toolbar } from "./components/Toolbar";
 import type { Picker } from "./components/ViewSettings";
-import { ScrollRail } from "./components/ScrollRail";
+import { ScrollMore } from "@/components/scroll-more";
 import { ViewBar } from "./components/ViewBar";
 import { LAYOUT_CHOICES, VIEW_NAME_MAX, ViewTabs } from "./components/ViewTabs";
 import { ColumnHeaderRow } from "./components/ColumnHeader";
@@ -768,7 +768,7 @@ export function DataTable({
   const footerRef = useRef<HTMLDivElement>(null);
   const shownColumns = state.shownColumns;
   const ticking = bulkActions ? TICK_WIDTH : 0;
-  // Columns that grow take the room left over, or give up a little when that saves a scrollbar. The
+  // Columns that grow take the room left over, or give up a little when that saves scrolling. The
   // last cell of a row takes what still remains (`last:grow`), so a row always reaches the edge.
   const [boxWidth, setBoxWidth] = useState(0);
   useEffect(() => {
@@ -1199,7 +1199,7 @@ export function DataTable({
           ))}
 
         {isTable && (
-          <div ref={gridRef} style={widthVars}>
+          <div ref={gridRef} style={widthVars} className="group/more relative">
             <div
               ref={scrollRef}
               onScroll={() => {
@@ -1207,7 +1207,7 @@ export function DataTable({
                 if (footerRef.current) footerRef.current.scrollLeft = scrollRef.current!.scrollLeft;
               }}
               className={cn(
-                "no-native-scrollbar w-full min-w-0 overflow-auto overscroll-x-contain border border-[var(--border)] text-sm",
+                "w-full min-w-0 overflow-auto overscroll-x-contain border border-[var(--border)] text-sm",
                 hasFooter ? "rounded-t-lg border-b-0" : "rounded-lg",
               )}
               style={{ maxHeight: BOX_HEIGHT }}
@@ -1327,7 +1327,7 @@ export function DataTable({
             {hasFooter && (
               <div
                 ref={footerRef}
-                className="no-native-scrollbar w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
+                className="w-full overflow-x-hidden rounded-b-lg border border-[var(--border)] text-sm"
               >
                 <div
                   className="group/footer flex bg-[var(--card)] text-xs font-medium"
@@ -1355,7 +1355,11 @@ export function DataTable({
                 </div>
               </div>
             )}
-            <ScrollRail targetRef={scrollRef} className="mt-1" />
+            <ScrollMore
+              targetRef={scrollRef}
+              className="rounded-lg from-background"
+              start={frozen ? widthStyle(0).width : 0}
+            />
           </div>
         )}
 

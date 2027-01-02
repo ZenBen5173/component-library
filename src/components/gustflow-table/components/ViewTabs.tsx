@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollMore } from "@/components/scroll-more";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { orElse } from "@/lib/later";
@@ -42,6 +43,7 @@ export const VIEW_NAME_MAX = 40;
 const ITEM =
   "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-40";
 export const NAV = "flex min-w-0 items-center gap-0.5 overflow-x-auto";
+export const NAV_BOX = "group/more relative flex min-w-0";
 export const TAB =
   "inline-flex h-8 max-w-52 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 export const tabLook = (active: boolean) =>
@@ -246,6 +248,7 @@ function useSlide(order: string) {
 function PlainTabs(p: TabsProps) {
   const row = useSlide(p.edit ? p.views.map((v) => `${v.key} ${v.name}`).join() : "");
   return (
+    <div className={NAV_BOX}>
     <nav ref={row} aria-label="Views" className={cn("relative", NAV)}>
       {p.views.map((v) => {
         const active = v === p.active;
@@ -273,6 +276,8 @@ function PlainTabs(p: TabsProps) {
       })}
       {p.edit && <AddView layouts={p.layouts} busy={p.busy} edit={p.edit} />}
     </nav>
+      <ScrollMore targetRef={row} />
+    </div>
   );
 }
 

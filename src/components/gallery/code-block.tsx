@@ -29,7 +29,7 @@ export async function CodeBlock({
         <CopyButton value={code} />
       </div>
       <div
-        className="scrollbar-thin max-h-[70vh] overflow-auto p-4 text-[12.5px] leading-relaxed [&_pre]:!bg-transparent"
+        className="max-h-[70vh] overflow-auto p-4 text-[12.5px] leading-relaxed [&_pre]:!bg-transparent"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     </div>

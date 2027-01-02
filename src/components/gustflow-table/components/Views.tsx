@@ -17,6 +17,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { ScrollSideways } from "@/components/scroll-more";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, ImageOff } from "lucide-react";
 import { enter } from "@/lib/enter";
@@ -256,7 +257,7 @@ export function BoardView({
   );
   if (!bands)
     return movable(
-      <div className="grid gap-3 overflow-x-auto pb-2" style={grid}>
+      <ScrollSideways className="grid gap-3 pb-2" style={grid}>
         {show.map((lane) =>
           column(
             lane,
@@ -269,10 +270,10 @@ export function BoardView({
             </>,
           ),
         )}
-      </div>,
+      </ScrollSideways>,
     );
   return movable(
-    <div className="overflow-x-auto pb-2">
+    <ScrollSideways className="pb-2">
       {/* As wide as its lanes, so every band's lanes stand under the same names. */}
       <div className="space-y-1" style={{ minWidth: show.length * 272 }}>
         <div className="grid gap-3" style={grid}>
@@ -323,7 +324,7 @@ export function BoardView({
         step={ACROSS}
         onMore={() => setAcross(across + ACROSS)}
       />
-    </div>,
+    </ScrollSideways>,
   );
 }
 

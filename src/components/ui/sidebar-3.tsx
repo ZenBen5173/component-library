@@ -498,7 +498,7 @@ function Frame({
                 <SearchKey />
               </button>
             </SidebarHeader>
-            <SidebarContent className="[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]">
+            <SidebarContent>
               <Nav groups={groups} active={active} label={label} onNavigate={go} />
             </SidebarContent>
             <SidebarFooter>

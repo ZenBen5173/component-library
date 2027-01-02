@@ -2,10 +2,11 @@
 
 import { useRef, useState, type RefObject } from "react";
 import { motion, Reorder, useDragControls } from "motion/react";
+import { ScrollMore } from "@/components/scroll-more";
 import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { isBuiltIn, type SavedView } from "../types";
-import { ActiveTab, AddView, NAV, TAB, TabFace, tabLook, type TabsProps } from "./ViewTabs";
+import { ActiveTab, AddView, NAV, NAV_BOX, TAB, TabFace, tabLook, type TabsProps } from "./ViewTabs";
 
 /**
  * A tab that can be dragged along the row with a mouse. It stays inside the row and as readable as
@@ -89,6 +90,7 @@ function EditableTab({
  * On its own, so that a phone does not load `motion` for it.
  */
 export function DragTabs(p: TabsProps) {
+  const nav = useRef<HTMLElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [from, setFrom] = useState(p.views);
   const [order, setOrder] = useState(() => p.views.map((v) => v.key));
@@ -103,7 +105,8 @@ export function DragTabs(p: TabsProps) {
       void p.edit!.change({ do: "order", keys: order });
   };
   return (
-    <motion.nav layoutScroll aria-label="Views" className={NAV}>
+    <div className={NAV_BOX}>
+    <motion.nav ref={nav} layoutScroll aria-label="Views" className={NAV}>
       <Reorder.Group
         as="div"
         ref={row}
@@ -118,5 +121,7 @@ export function DragTabs(p: TabsProps) {
       </Reorder.Group>
       <AddView layouts={p.layouts} busy={p.busy} edit={p.edit} />
     </motion.nav>
+      <ScrollMore targetRef={nav} />
+    </div>
   );
 }

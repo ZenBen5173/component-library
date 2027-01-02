@@ -47,8 +47,10 @@ export interface SearchResult {
   name: string;
   /** Secondary text such as an email or context (also matched). */
   meta?: string;
-  /** Avatar image URL. Falls back to a neutral circle. */
+  /** Avatar image URL. Falls back to `icon`, then to a neutral circle. */
   avatar?: string;
+  /** Shown in place of the avatar, for a result that is a page and not a person. */
+  icon?: React.ReactNode;
   /** Link target for the row. */
   href?: string;
   /** Trailing action icons. */
@@ -313,6 +315,10 @@ export function SearchModal({
                       alt=""
                       className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-black/5 dark:ring-white/10"
                     />
+                  ) : result.icon ? (
+                    <span className="grid h-6 w-6 shrink-0 place-items-center text-neutral-500 transition-colors group-hover:text-neutral-800 dark:text-neutral-400 dark:group-hover:text-neutral-100">
+                      {result.icon}
+                    </span>
                   ) : (
                     <span className="h-6 w-6 shrink-0 rounded-full bg-neutral-300 ring-1 ring-black/5 dark:bg-neutral-600 dark:ring-white/10" />
                   )}

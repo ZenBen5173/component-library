@@ -1,8 +1,8 @@
 # Component Inventory
 
-**85 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
+**86 components.** Generated from `src/registry`. Run `npm run inventory` to refresh.
 
-## controls (10)
+## controls (11)
 
 | Component | What it is | Tags |
 | --- | --- | --- |
@@ -10,6 +10,7 @@
 | [Animated Icons](src/registry/controls/animated-icons.tsx) | Lucide icons that draw themselves on hover — and, more usefully, that a whole row can drive so the icon plays when you hover anything around it. | icon, hover, micro-interaction, lucide, navigation, must-have, versatile |
 | [Cursor Card](src/registry/controls/cursor-card.tsx) | Card that reveals a floating image preview pinned to the cursor while hovered. | versatile, card, cursor, hover, image, portfolio |
 | [Generate Button](src/registry/controls/generate-button.tsx) | Pill button with a travelling border light and letters that lift one after another while it works. | button, hover, micro-interaction, ai, cta, portfolio, versatile |
+| [Hold Button](src/registry/controls/hold-button.tsx) | Button for a step that cannot be taken back: held for a second while it fills, or pressed twice with a key or a screen reader. | button, confirm, hold, destructive, form, app, micro-interaction, must-have |
 | [Icon Picker](src/registry/controls/icon-picker.tsx) | Search all 1,865 lucide icons and pick one — every tile draws itself on as you pass it. | icon, picker, search, lucide, animated, must-have, versatile |
 | [Liquid Metal](src/registry/controls/liquid-metal.tsx) | A WebGL shader used as a moving metal rim — on a button, and around an input that only comes alive once it has focus. | button, input, shader, webgl, metal, hover, portfolio |
 | [Magnetic Button](src/registry/controls/magnetic-button.tsx) | Button whose label and body lean toward the cursor, then spring back on exit. | micro-interaction, hover, spring, button |

@@ -40,15 +40,18 @@ import { Present, Swap } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 /** Every page in the sidebar has its own icon. */
-export type Sidebar3Item = { id: string; label: string; count?: number; icon: LucideIcon };
-/** A group with `items` opens to a list; without, it is a page of its own (its id is the page). */
-export type Sidebar3Group = {
+export type Sidebar3Item = {
   id: string;
   label: string;
-  icon: LucideIcon;
-  items?: Sidebar3Item[];
+  /** The name of the page itself, when the menu shows another one. */
+  title?: string;
   count?: number;
+  icon: LucideIcon;
+  /** The tabs on this page: each has its own address, and the search finds it by its own name. */
+  tabs?: { id: string; label: string; icon: LucideIcon }[];
 };
+/** A group with `items` opens to a list; without, it is a page of its own (its id is the page). */
+export type Sidebar3Group = Sidebar3Item & { items?: Sidebar3Item[] };
 
 // Only when somebody searches: it is on every page and mostly stays closed.
 const SearchModal = lazy(() =>
@@ -86,15 +89,20 @@ function useMod() {
   return mod;
 }
 
-/** The open page for a path: the longest menu id it equals or sits under ("/" only matches exactly). */
+/**
+ * The open page for a path: the one with the longest address, its own or of a tab on it, that the path
+ * equals or sits under ("/" only matches exactly).
+ */
 function activeId(groups: Sidebar3Group[], path: string) {
   let best = "";
+  let page = path;
   for (const g of groups)
-    for (const id of g.items?.length ? g.items.map((x) => x.id) : [g.id]) {
-      const hit = id === path || (id !== "/" && path.startsWith(id.endsWith("/") ? id : id + "/"));
-      if (hit && id.length > best.length) best = id;
-    }
-  return best || path;
+    for (const item of g.items?.length ? g.items : [g])
+      for (const { id } of item.tabs ?? [item]) {
+        const hit = id === path || (id !== "/" && path.startsWith(id.endsWith("/") ? id : id + "/"));
+        if (hit && id.length > best.length) [best, page] = [id, item.id];
+      }
+  return page;
 }
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -410,18 +418,21 @@ function Frame({
   const pages = useMemo(
     () =>
       groups.flatMap((g) => {
-        return (
-          g.items?.length
-            ? g.items.map((x) => ({ id: x.id, name: x.label, meta: g.label, Icon: x.icon }))
-            : [{ id: g.id, name: g.label, meta: undefined, Icon: g.icon }]
-        ).map(({ Icon: I, ...p }) => ({
-          ...p,
-          icon: <I className="size-4" />,
-        }));
+        const grouped = !!g.items?.length;
+        return (grouped ? g.items! : [g])
+          .flatMap((x: Sidebar3Item) =>
+            x.tabs?.length
+              ? x.tabs.map((t) => ({ id: t.id, name: t.label, meta: x.label, Icon: t.icon }))
+              : [{ id: x.id, name: x.label, meta: x.title ?? (grouped ? g.label : undefined), Icon: x.icon }],
+          )
+          .map(({ Icon: I, ...p }) => ({ ...p, icon: <I className="size-4" /> }));
       }),
     [groups],
   );
-  const title = pages.find((p) => p.id === active)?.name ?? brand.name;
+  const shown = groups
+    .flatMap((g): Sidebar3Item[] => (g.items?.length ? g.items : [g]))
+    .find((x) => x.id === active);
+  const title = shown?.title ?? shown?.label ?? brand.name;
   // Escape closes the phone menu
   useEffect(() => {
     if (!isMobile || !openMobile) return;

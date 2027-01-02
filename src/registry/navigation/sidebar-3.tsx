@@ -6,12 +6,13 @@
  * @tags sidebar, navigation, app, shell, hover, sliding-indicator, collapsible, responsive, must-have
  * @height 720
  * @deps motion, lucide-react, next-themes
- * @note Built on the stock Sidebar's pieces (header, content, footer, menu buttons) and its provider, which brings ⌘/Ctrl B. Hiding is all or nothing, as Claude and Notion do: the rail animates to width 0 while its inner column keeps 16rem, so the menu slides out instead of squeezing; the page then gets a slim top bar holding the same button and the page name. Give every phone/desktop case a width in `animate` — a width left over from the desktop squeezes the phone menu. On phones (under 768px) there is no rail: ☰ in the top bar slides it over a dimmed page. The hidden / shown choice is read after mount (`storageKey`), so the server render matches. The page search is the Search Modal fed with the menu's own pages. Every sub-item has its own `icon` (required): muted until active, grows on hover, and shown in the page search. `active` may be a path: the longest menu id it equals or sits under ("/" only exactly) is highlighted.
+ * @note Built on the stock Sidebar's pieces (header, content, footer, menu buttons) and its provider, which brings ⌘/Ctrl B. Hiding is all or nothing, as Claude and Notion do: the rail animates to width 0 while its inner column keeps 16rem, so the menu slides out instead of squeezing; the page then gets a slim top bar holding the same button and the page name. Give every phone/desktop case a width in `animate` — a width left over from the desktop squeezes the phone menu. On phones (under 768px) there is no rail: ☰ in the top bar slides it over a dimmed page. The hidden / shown choice is read after mount (`storageKey`), so the server render matches. The page search is the Search Modal fed with the menu's own pages. Every sub-item has its own `icon` (required): muted until active, grows on hover, and shown in the page search. `active` may be a path: the longest menu id it equals or sits under ("/" only exactly) is highlighted. An entry without `items` is a page by itself and can stand anywhere between the groups. Any page can have `tabs`, each with its own id: the page stays highlighted on all of them, and the search lists the tabs by their own names. `title` is the page's full name for the top bar when the menu shows a shorter one.
  * @source src/components/ui/sidebar-3.tsx
  */
 import { useState } from "react";
-import { BarChart3, Boxes, CheckSquare, ClipboardCheck, ClipboardList, Contact, FilePlus, FileText, Inbox, LayoutDashboard, LogOut, Send, Settings, ShoppingCart, Tags, Truck, Users } from "lucide-react";
+import { BarChart3, Boxes, CheckSquare, ClipboardCheck, ClipboardList, Contact, FilePlus, FileText, HandCoins, Inbox, LayoutDashboard, LogOut, Receipt, Send, Settings, ShoppingCart, Tags, Truck, Users, Wallet } from "lucide-react";
 import { Sidebar3, type Sidebar3Group } from "@/components/ui/sidebar-3";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const GROUPS: Sidebar3Group[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -37,6 +38,16 @@ const GROUPS: Sidebar3Group[] = [
     ],
   },
   {
+    id: "money/invoices",
+    label: "Money",
+    title: "Invoices and payments",
+    icon: Wallet,
+    tabs: [
+      { id: "money/invoices", label: "Invoices", icon: Receipt },
+      { id: "money/payments", label: "Payments", icon: HandCoins },
+    ],
+  },
+  {
     id: "inventory",
     label: "Inventory",
     icon: Boxes,
@@ -53,7 +64,7 @@ const ITEM = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left te
 
 export default function Sidebar3Demo() {
   const [page, setPage] = useState("dashboard");
-  const name = GROUPS.flatMap((g) => (g.items?.length ? g.items : [g])).find((x) => x.id === page)?.label;
+  const open = GROUPS.flatMap((g) => (g.items?.length ? g.items : [g])).find((x) => x.id === page || x.tabs?.some((t) => t.id === page));
   return (
     <Sidebar3
       brand={{ name: "Northwind", sub: "Trading Co.", logo: <span className="size-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600" /> }}
@@ -78,8 +89,19 @@ export default function Sidebar3Demo() {
       }}
     >
       <main className="p-6 md:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight">{name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{open?.title ?? open?.label}</h1>
         <p className="mt-2 max-w-prose text-sm text-muted-foreground">Hide the menu with the panel button next to the name, or ⌘/Ctrl B. Narrow the window under 768px for the phone menu.</p>
+        {open?.tabs && (
+          <Tabs value={page} onValueChange={setPage} className="mt-6">
+            <TabsList>
+              {open.tabs.map((t) => (
+                <TabsTrigger key={t.id} value={t.id}>
+                  <t.icon /> {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="h-28 rounded-xl border border-border bg-card" />
